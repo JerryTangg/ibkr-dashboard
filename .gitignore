@@ -1,0 +1,105 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/.vinext/
+/out/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+next-env.d.ts
+
+# Maintained Vite plugin and worker sources.
+!/build/
+/build/*
+!/build/connector-preview-plugin.mjs
+!/build/connector-preview-worker.mjs
+!/build/sites-vite-plugin.LICENSE
+!/build/sites-vite-plugin.ts
+!/build/sites-worker.ts
+
+/dist/
+/.wrangler/
+**/.wrangler/
+# Checkout-local execution profile and tool state; never publish them.
+/.sites-runtime/
+/.agents/
+/.codex/
+/outputs/
+/work/
+# Private broker reports and calculations are runtime data, never source assets.
+private/
+frontend/dist/
+.dev.vars
+backend/.dev.vars
+*.tsbuildinfo
+
+# Python market collector bytecode
+__pycache__/
+*.pyc
+
+# Local hosting identity and credentials (example config is safe to commit).
+/.openai/hosting.json
+.dev.vars*
+*.key
+*.p12
+*.pfx
+.aws/
+.ssh/
+.netrc
+
+# Broker exports, account snapshots, screenshots and generated artifacts.
+*.xml
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.pdf
+*.sqlite*
+*.db
+*.db-*
+*.dump
+*.log
+*.zip
+*.tar
+*.gz
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+!frontend/public/brand/fomo.png
+/snapshot*.json
+/golden*.json
+/quotes*.json
+/reports/
+/exports/
+/screenshots/

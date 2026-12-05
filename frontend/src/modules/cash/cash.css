@@ -1,0 +1,12 @@
+.cash-ledger-heading { display: flex; align-items: center; gap: 9px; }
+.cash-result-count { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 5px; background: #f2f4f9; color: #67758e; font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.cash-ledger-toolbar { gap: 20px; flex-wrap: wrap; }
+.cash-filters { display: flex; align-items: center; gap: 8px; }
+.cash-filter-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 24px; border-top: 1px solid #edf0f6; color: #64718a; background: #fafbff; font-size: 12px; }
+@media (max-width: 760px) {
+  .cash-ledger-toolbar { align-items: stretch; gap: 14px; }
+  .cash-filters { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cash-filters .filter-select-trigger { min-width: 0; width: 100%; gap: 7px; padding: 8px 9px; }
+  .cash-filter-summary { padding: 8px 18px; }
+  .cash-filter-summary > span { min-width: 0; }
+}

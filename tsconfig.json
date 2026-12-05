@@ -1,0 +1,54 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "paths": {
+      "@/*": [
+        "./frontend/src/*"
+      ],
+      "@backend/*": [
+        "./backend/src/*"
+      ]
+    },
+    "types": [
+      "node",
+      "@cloudflare/workers-types",
+      "vite/client"
+    ]
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "**/*.mts"
+  ],
+  "exclude": [
+    "node_modules",
+    "private",
+    "examples",
+    "vendor",
+    "components",
+    "hooks",
+    "lib/connector-client.ts",
+    "lib/connector-context.ts",
+    "lib/connector-contract.mjs",
+    "build/sites-worker.ts"
+  ]
+}
