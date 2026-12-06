@@ -1,19 +1,21 @@
 'use client';
-import {Button, ActionLink} from '../shared/controls';
 import {FlexConnection} from './flex-connection';
-import {MarketPanel, type MarketState} from '../shared/market-panel';
-import {useEffect,useRef,useState,type ReactNode} from 'react';
-import Decimal from 'decimal.js';
-import {Activity,ArrowDownLeft,ArrowDownToLine,ArrowRight,ArrowUpRight,BarChart3,Bell,CalendarDays,Check,CheckCheck,ChevronDown,ChevronRight,CircleHelp,Clock3,Database,FileCheck2,FileText,History,LayoutDashboard,LockKeyhole,Menu,MoreHorizontal,RefreshCw,Search,ShieldCheck,Upload,Wallet,X,AlertCircle,BriefcaseBusiness,SlidersHorizontal,LogOut,Layers} from 'lucide-react';
-import type {Day,Position,Row,Snapshot} from '@backend/accounting';
+import {MarketConnection} from './market-connection';
+import type {MarketState} from '../shared/market-panel';
+import type {Data} from '../shared/ui';
+import './data.css';
 
-import {type Data,type Status,type Tab,dec,total,money,signed,date,short,quantity,color,company,typeName,checkName,tabs,Badge,Logo,Metric,Empty} from '@/modules/shared/ui';
-export function DataPage({data,status,refresh,notify,market}:{data:Data;status:Status|null;refresh:()=>Promise<void>;notify:(s:string)=>void;market:MarketState}){
-  const [busy,setBusy]=useState(''),[confirm,setConfirm]=useState('');
-  const latest=data.days.at(-1)!,comparison=Object.values(data.checks).reduce((s,c)=>s+c.comparisons,0);
-  async function action(path:string,body:unknown={}){setBusy(path);try{const r=await fetch(`/api/v1/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const v=await r.json() as {message?:string;error?:string};if(!r.ok)throw Error(v.message||v.error);notify(path==='rollback'?'已切换到选择的有效快照':'任务已请求继续处理');setConfirm('');await refresh();}catch(e){notify(`操作未完成：${(e as Error).message}`);}finally{setBusy('');}}
-  return <><FlexConnection onChange={refresh}/><MarketPanel market={market}/><div className="quality-hero panel"><span className="quality-icon"><ShieldCheck size={30}/></span><div><div className="quality-title"><h2>历史数据核验通过</h2><Badge>{data.days.length} 个日报</Badge></div><p>持仓、现金、成本与期权归属均无未解释差异。新导入只有通过检查后才切换可见数据。</p><span>{comparison.toLocaleString()} 项比对 · {Object.keys(data.checks).length} 类检查 · 核算版本 {data.version}</span></div><ActionLink href="/api/v1/export"><ArrowDownToLine size={15}/>导出完整快照</ActionLink></div><div className="two-panels data-panels"><section className="panel"><div className="panel-heading"><div><h2>原始报表</h2><p>保留原文与 SHA-256 哈希，支持复算</p></div><FileText size={18}/></div>{data.sources.map(s=><div className="source-file" key={s.hash}><span className="file-icon"><FileText size={22}/></span><div><strong>{s.name}</strong><span>{s.days} 个日报 · {money(s.size/1024/1024,1)} MB</span><code title={s.hash}>SHA-256 {s.hash.slice(0,22)}…</code></div><ActionLink variant="ghost" size="icon" href={`/api/v1/sources/${s.hash}`} aria-label={`下载 ${s.name}`}><ArrowDownToLine size={16}/></ActionLink></div>)}<div className="table-footer">数据覆盖 {date(data.period[0])} — {date(data.period[1])}</div></section><section className="panel"><div className="panel-heading"><div><h2>连接与运行状态</h2><p>历史报表与接口增量均按同一规则核验</p></div><Activity size={18}/></div><div className="setting-row"><span>数据接入方式</span><strong>Flex XML / IBKR 只读接口</strong></div><div className="setting-row"><span>最近数据日</span><strong>{date(latest.date)}</strong></div><div className="setting-row"><span>IBKR 接口同步</span><span className="state-tag">在上方管理连接</span></div><div className="setting-row"><span>生产运行验收</span><span className="state-tag assigned">等待 20 交易日影子运行</span></div><div className="info-note compact"><CircleHelp size={15}/>历史核验通过表示这批样本对账完成。自动同步、监控告警与长期恢复目标仍需上线验收。</div></section></div>
-    <section className="panel"><div className="panel-heading"><div><h2>独立对账明细</h2><p>数值保留源精度；金额容差为原币 0.01，数量容差为 0.00000001</p></div><Badge>全部通过</Badge></div><div className="table-scroll"><table><thead><tr><th>核验项目</th><th>比对次数</th><th>异常数量</th><th>最大绝对差异</th><th>结果</th></tr></thead><tbody>{Object.entries(data.checks).map(([key,c])=><tr key={key}><td><strong>{checkName[key]||key}</strong></td><td>{c.comparisons.toLocaleString()}</td><td>{c.exceptions}</td><td className="source-id">{dec(c.maxDifference).isZero()?'0':dec(c.maxDifference).toPrecision(6)}</td><td><span className="pass"><Check size={14}/>通过</span></td></tr>)}</tbody></table></div><div className="table-footer">行情、汇率与应计余额使用 IBKR 报告值；收益率为 IBKR 日 TWR 串联，未独立重算。</div></section>
-    <section className="panel"><div className="panel-heading"><div><h2>导入记录</h2><p>失败批次保留原始报表，不影响上次有效快照</p></div><Button variant="ghost" onClick={()=>void refresh()}><RefreshCw size={14}/>刷新状态</Button></div>{status?.jobs.length?<div className="job-list">{status.jobs.map(j=><div className="job-row" key={j.id}><span className={`job-indicator ${j.status==='published'?'done':j.status==='quarantined'||j.status==='failed'?'failed':''}`}>{j.status==='published'?<Check size={17}/>:j.status==='running'?<RefreshCw size={16} className="spin"/>:<Clock3 size={16}/>}</span><div><strong>{j.stage}</strong><span>{new Date(j.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})} · {j.id.slice(0,8)}</span>{j.error_message&&<p className="negative">{j.error_message}</p>}</div>{['queued','failed','running'].includes(j.status)&&<Button variant="secondary" disabled={!!busy} onClick={()=>void action(`imports/${j.id}/resume`)}>继续处理</Button>}<span className="state-tag">{({published:'已发布',quarantined:'已隔离',running:'处理中',queued:'已排队',failed:'失败'})[j.status]||j.status}</span></div>)}</div>:<Empty>暂无导入记录</Empty>}</section>
-    <section className="panel"><div className="panel-heading"><div><h2>快照版本与恢复</h2><p>每份快照绑定整套持仓、现金与盈亏；回滚会同时切换全部页面</p></div><History size={18}/></div>{status?.snapshots.map(s=><div className="snapshot-row" key={s.id}><div><strong>{date(s.as_of)}</strong><span>{s.version} · {s.id.slice(0,8)}</span></div>{s.id===data.snapshotId?<Badge>当前快照</Badge>:confirm===s.id?<div className="confirm-row"><span>确认恢复该版本？</span><Button variant="secondary" onClick={()=>setConfirm('')}>取消</Button><Button variant="primary" disabled={!!busy} onClick={()=>void action('rollback',{snapshotId:s.id})}>确认恢复</Button></div>:<Button variant="ghost" onClick={()=>setConfirm(s.id)}>恢复到此版本</Button>}</div>)}</section></>;
+export function DataPage({data, refresh, market, section, onImport, uploading}: {
+  data: Data | null;
+  refresh: () => Promise<void>;
+  market: MarketState;
+  section: string;
+  onImport: () => void;
+  uploading: boolean;
+}) {
+  const asOf = data?.days.at(-1)?.date;
+  return <div className="data-connections">
+    <MarketConnection market={market} hasAccountData={!!asOf}/>
+    <FlexConnection onChange={refresh} asOf={asOf} section={section} onImport={onImport} uploading={uploading}/>
+  </div>;
 }

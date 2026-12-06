@@ -3,24 +3,25 @@ import {Button, ActionLink} from './modules/shared/controls';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AlertCircle, ArrowRight, CheckCheck, FileText, LockKeyhole, LogOut, Menu, RefreshCw, Upload, UserRound, X} from 'lucide-react';
 import type {Row} from '@backend/accounting';
-import {type Data, type Status, type Tab, tabs} from '@/modules/shared/ui';
+import {type Data, type Status, type Tab, date, tabs} from '@/modules/shared/ui';
 import {useRouter} from '@/navigation';
 import {Overview} from '@/modules/overview/page-view';
 import {Positions} from '@/modules/positions/page-view';
 import {Options} from '@/modules/options/page-view';
-import {Cash} from '@/modules/cash/page-view';
+import {CashTransactions} from '@/modules/cash/page-view';
 import {DataPage} from '@/modules/data/page-view';
-import {FlexConnection} from '@/modules/data/flex-connection';
 import {Detail} from '@/modules/shared/position-detail';
-import {useMarket, MarketPanel, MarketConnectionStatus} from '@/modules/shared/market-panel';
+import {useMarket} from '@/modules/shared/market-panel';
 import {beijingDate} from '@/modules/shared/time';
+import {apiFetch} from './modules/access/transport';
 
-const menuLabels: Record<Tab, string> = {overview: '总览', positions: '持仓', options: '期权', cash: '现金', data: '数据'};
-const pageLabels: Record<Tab, string> = {overview: '账户总览', positions: '我的持仓', options: '期权工作台', cash: '现金流水', data: '数据与连接'};
+const menuLabels: Record<Tab, string> = {overview: '总览', positions: '持仓', options: '期权', data: '数据', 'cash-transactions': '资金流水'};
+const pageLabels: Record<Tab, string> = {overview: '账户总览', positions: '我的持仓', options: '期权', data: '数据与连接', 'cash-transactions': '资金流水'};
 
-export default function Dashboard({displayName, initialTab = 'overview'}: {displayName: string; initialTab?: Tab}) {
+export default function Dashboard({displayName, initialTab = 'overview', section = '', cashOrigin = 'positions'}: {displayName: string; initialTab?: Tab; section?: string; cashOrigin?: 'overview' | 'positions'}) {
   const router = useRouter();
   const tab = initialTab;
+  const activeTab = tab === 'cash-transactions' ? cashOrigin : tab;
   const [data, setData] = useState<Data | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,8 +41,8 @@ export default function Dashboard({displayName, initialTab = 'overview'}: {displ
     try {
       const signal = AbortSignal.timeout(15000);
       const [response, statusResponse] = await Promise.all([
-        fetch('/api/v1/data', {cache: 'no-store', signal}),
-        fetch('/api/v1/status', {cache: 'no-store', signal}),
+        apiFetch('/api/v1/data', {cache: 'no-store', signal}),
+        apiFetch('/api/v1/status', {cache: 'no-store', signal}),
       ]);
       if (!response.ok) throw Error(response.status === 401 ? '会话已过期，请重新登录' : '数据暂时无法读取，请重试');
       setData(await response.json());
@@ -69,9 +70,8 @@ export default function Dashboard({displayName, initialTab = 'overview'}: {displ
   }, [notice]);
   useEffect(() => {
     document.title = 'fomo · ' + pageLabels[tab];
-    const id = window.location.hash.slice(1);
-    if (id) document.getElementById(id)?.scrollIntoView({block: 'start'});
-  }, [tab, loading]);
+    if (section && !loading) requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({block: 'start'}));
+  }, [tab, section, loading]);
   useEffect(() => {
     if (!mobile) return;
     const previousOverflow = document.body.style.overflow;
@@ -92,8 +92,13 @@ export default function Dashboard({displayName, initialTab = 'overview'}: {displ
 
   function navigate(id: Tab, section?: string) {
     setMobile(false); setDetail(null);
-    router.push((id === 'overview' ? '/' : '/' + id) + (section ? '#' + section : ''));
+    router.push((id === 'overview' ? '/' : id === 'cash-transactions' ? '/cash/transactions' : '/' + id) + (section ? '#' + section : ''));
     if (section) requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({block: 'start'}));
+  }
+
+  function navigateCash(origin: 'overview' | 'positions') {
+    setMobile(false); setDetail(null);
+    router.push('/cash/transactions?from=' + origin);
   }
 
   async function upload(files: FileList | null) {
@@ -103,14 +108,14 @@ export default function Dashboard({displayName, initialTab = 'overview'}: {displ
       const hashes: string[] = [];
       for (const file of Array.from(files)) {
         if (!file.name.toLowerCase().endsWith('.xml') || file.size > 20 * 1024 * 1024) throw Error('请上传 20 MB 以内的 Flex XML 文件');
-        const response = await fetch('/api/v1/sources?name=' + encodeURIComponent(file.name), {
+        const response = await apiFetch('/api/v1/sources?name=' + encodeURIComponent(file.name), {
           method: 'POST', headers: {'Content-Type': 'application/xml'}, body: file,
         });
         const body = await response.json() as {message?: string; hash: string};
         if (!response.ok) throw Error(body.message || '上传失败');
         hashes.push(body.hash);
       }
-      const response = await fetch('/api/v1/imports', {
+      const response = await apiFetch('/api/v1/imports', {
         method: 'POST', headers: {'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({hashes}),
       });
       const body = await response.json() as {message?: string};
@@ -129,7 +134,7 @@ export default function Dashboard({displayName, initialTab = 'overview'}: {displ
         <Button variant="ghost" size="icon" className="sidebar-close" aria-label="关闭导航" onClick={() => {setMobile(false); menuButton.current?.focus();}}><X size={22}/></Button>
       </div>
       <nav aria-label="主导航">{tabs.map(item => <Button variant="navigation" key={item.id} onClick={() => navigate(item.id)}
-        className={tab === item.id ? 'active' : ''} aria-current={tab === item.id ? 'page' : undefined}>
+        className={activeTab === item.id ? 'active' : ''} aria-current={activeTab === item.id ? tab === 'cash-transactions' ? 'location' : 'page' : undefined}>
         <item.icon size={23}/>{menuLabels[item.id]}
       </Button>)}</nav>
       <div className="sidebar-bottom"><div className="private-account"><LockKeyhole size={14}/><span>私有账户空间</span></div>
@@ -142,9 +147,7 @@ export default function Dashboard({displayName, initialTab = 'overview'}: {displ
     <div className="workspace">
       <header className="topbar">
         <div className="page-title-row"><Button ref={menuButton} variant="ghost" size="icon" className="mobile-toggle" aria-label="打开导航" aria-expanded={mobile} onClick={() => setMobile(!mobile)}><Menu size={23}/></Button><h1>{pageLabels[tab]}</h1></div>
-        <div className="topbar-right"><time className="beijing-date" dateTime={beijingDate(now).replaceAll('.', '-')}>{beijingDate(now)}<span> · 北京时间</span></time><span className="topbar-divider"/>
-          <MarketConnectionStatus market={market}/><Button variant="ghost" size="small" className="connection-link" onClick={() => navigate('data', 'market-connection')}>查看连接</Button>
-        </div>
+        <div className="topbar-right"><time className="beijing-date" dateTime={beijingDate(now).replaceAll('.', '-')}>{beijingDate(now)}<span> · 北京时间</span></time></div>
       </header>
       <main id="main-content" tabIndex={-1}>
         {error && <div className="alert error" role="alert"><AlertCircle size={19}/><span>{error}</span>
@@ -152,24 +155,20 @@ export default function Dashboard({displayName, initialTab = 'overview'}: {displ
           <Button variant="secondary" onClick={() => void refresh()}>重新读取</Button>
         </div>}
         {notice && <div className="alert success" role="status"><CheckCheck size={18}/>{notice}</div>}
-        {tab === 'data' && <div className="data-page-actions"><p>更新报表、连接行情，核对每一笔数据。</p><Button variant="primary" disabled={uploading} onClick={() => uploadRef.current?.click()}>
-          {uploading ? <RefreshCw size={16} className="spin"/> : <Upload size={16}/>}导入报表</Button></div>}
         <input ref={uploadRef} type="file" multiple accept=".xml,application/xml,text/xml" onChange={event => void upload(event.target.files)} hidden/>
         {loading ? <div className="loading" role="status"><RefreshCw className="spin"/>正在读取你的投资数据…</div>
+          : tab === 'data' ? <DataPage data={data} refresh={refresh} market={market} section={section} onImport={() => uploadRef.current?.click()} uploading={uploading}/>
           : !data || !latest ? <>
             {!error && <section className="panel empty-start"><FileText size={42}/><h2>添加你的第一份报表</h2><p>导入 IBKR Activity Flex XML，核验完成后查看账户表现与持仓盈亏。</p><Button variant="primary" disabled={uploading} onClick={() => uploadRef.current?.click()}><Upload size={17}/>选择 XML 报表</Button></section>}
-            {tab === 'data' && !error && <FlexConnection onChange={refresh}/>}
           </> : <>
             {tab === 'overview' && <Overview data={data} latest={latest} onTab={navigate} onDetail={setDetail}/>}
-            {tab === 'positions' && <Positions data={data} onDetail={setDetail}/>}
-            {tab === 'options' && <Options data={data} onDetail={setDetail}/>}
-            {tab === 'cash' && <Cash data={data}/>}
-            {tab === 'data' && <DataPage data={data} status={status} refresh={refresh} notify={setNotice} market={market}/>}
-            {(tab === 'positions' || tab === 'options') && <details className="reference-market"><summary>查看行情与参考估值<ArrowRight size={16}/></summary><MarketPanel market={market} optionsOnly={tab === 'options'} onDetail={setDetail}/></details>}
-            <footer><span>IBKR Activity Flex · USD 基础币种 · 日终账本</span><Button variant="ghost" size="small" onClick={() => navigate('data')}>历史样本核验通过 · 查看对账<ArrowRight size={13}/></Button></footer>
+            {tab === 'positions' && <Positions data={data} market={market} onDetail={setDetail} onCashActivity={() => navigateCash('positions')}/>}
+            {tab === 'cash-transactions' && <CashTransactions data={data} origin={cashOrigin} onBack={() => navigate(cashOrigin, cashOrigin === 'positions' ? 'cash' : undefined)}/>}
+            {tab === 'options' && <Options data={data} market={market} onDetail={setDetail}/>}
+            {tab !== 'positions' && tab !== 'options' && tab !== 'overview' && tab !== 'cash-transactions' && <footer><span>账户数据截至 {date(latest.date)} · 日终账本</span></footer>}
           </>}
       </main>
     </div>
-    {detail && data && <Detail row={detail} data={data} close={closeDetail}/>}
+    {detail && data && <Detail row={detail} data={data} close={closeDetail} hideAsOf={tab === 'options'}/>}
   </div>;
 }

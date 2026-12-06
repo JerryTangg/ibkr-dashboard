@@ -8,7 +8,7 @@ const now = Date.parse('2026-12-05T16:00:00Z');
 const view = {
   serverAt: new Date(now).toISOString(), collectorConnected: true,
   providers: {futu: {connected: true, message: '已连接'}, ibkr: {connected: false, message: '未连接'}},
-  positions: [{provider: 'futu'}, {provider: 'ibkr'}],
+  positions: [{provider: 'futu'}, {provider: 'report'}],
 } as MarketView;
 
 test('display dates cross midnight in Beijing, independently of the host timezone', () => {
@@ -25,7 +25,9 @@ test('chart month ranges clamp to the last calendar day across leap years and ye
 });
 
 test('cached connected providers cannot authorize valuation after timeout, stale data, or collector loss', () => {
-  assert.equal(marketAvailability(view, '', now).state, 'partial');
+  assert.equal(marketAvailability(view, '', now).state, 'online');
+  const legacy = {...view, providers: {futu: {connected: false, message: ''}, ibkr: {connected: true, message: ''}}};
+  assert.equal(marketAvailability(legacy, '', now).state, 'offline');
   for (const result of [
     marketAvailability(view, 'request failed', now),
     marketAvailability(view, '', now + 20001),
@@ -34,7 +36,6 @@ test('cached connected providers cannot authorize valuation after timeout, stale
   ]) {
     assert.equal(result.usable, false);
     assert.notEqual(result.state, 'online');
-    assert.notEqual(result.state, 'partial');
   }
   assert.equal(marketAvailability(null, '', now).state, 'waiting');
 });

@@ -21,3 +21,4 @@ export function reportMonthsAgo(reportDate: string, months: number): string {
   return new Date(Date.UTC(year, month, Math.min(Number(reportDate.slice(6, 8)), lastDay)))
     .toISOString().slice(0, 10).replaceAll('-', '');
 }
+

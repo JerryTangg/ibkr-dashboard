@@ -48,8 +48,9 @@ class FutuFeed(Feed):
                     if i['currency'] not in ('USD', 'HKD') or i['assetCategory'] not in ('STK', 'OPT'):
                         q['error'] = '未支持的市场或证券类型'; continue
                     hk = i['currency'] == 'HKD'
-                    right = rights.get('hk_option_qot_right' if i['assetCategory'] == 'OPT' else 'hk_qot_right' if hk else 'us_qot_right')
-                    if right not in ('LV1', 'LV2', 'BMP') or right == 'BMP':
+                    right_key = ('hk_option_qot_right' if hk else 'us_option_qot_right') if i['assetCategory'] == 'OPT' else ('hk_qot_right' if hk else 'us_qot_right')
+                    right = rights.get(right_key)
+                    if right not in ('LV1', 'LV2', 'LV3'):
                         q['error'] = '缺少该市场的实时 API 行情权限'; continue
                     symbol = i['underlyingSymbol'] if i['assetCategory'] == 'OPT' else i['symbol']
                     code = ('HK.' + symbol.zfill(5)) if hk else ('US.' + symbol)
@@ -91,7 +92,7 @@ class FutuFeed(Feed):
                             state_value = state.get('market_hk' if q['sourceCode'].startswith('HK.') else 'market_us')
                             q['market'] = ('open' if state_value in ('MORNING', 'AFTERNOON') else
                                            'closed' if state_value in ('CLOSED', 'REST', 'PRE_MARKET_BEGIN', 'PRE_MARKET_END', 'AFTER_HOURS_BEGIN', 'AFTER_HOURS_END', 'NIGHT_OPEN', 'NIGHT_END') else 'unknown')
-                    self.status(True, '已连接 · 使用现有免费行情权限')
+                    self.status(True, '已连接 · 按现有行情权限取价')
                     self.stop.wait(15)
             except Exception as exc:
                 self.status(False, '富途连接暂不可用：' + type(exc).__name__)

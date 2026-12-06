@@ -6,6 +6,10 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "access:prepare": "node scripts/access-local.mjs prepare",
+    "collector:local": "node scripts/access-local.mjs collector",
+    "github:check": "python3 scripts/github-sync.py",
+    "github:sync": "python3 scripts/github-sync.py",
     "install:ci": "node scripts/install-ci.mjs",
     "dev": "npm run dev:frontend",
     "build": "node scripts/build-apps.mjs",
@@ -17,7 +21,8 @@
     "dev:frontend": "vite --config frontend/vite.config.ts --host 127.0.0.1 --port 5175",
     "dev:backend": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config backend/wrangler.jsonc --local --persist-to .wrangler/state --port 8787 --ip 127.0.0.1 --inspector-port 0",
     "build:frontend": "vite build --config frontend/vite.config.ts",
-    "build:backend": "vite build --config backend/vite.config.ts"
+    "build:backend": "vite build --config backend/vite.config.ts",
+    "benchmarks:local": "node scripts/access-local.mjs benchmarks"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

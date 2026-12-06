@@ -9,11 +9,38 @@ from common import Feed, point, utcnow
 
 
 def contract_matches(i, c):
-    return (str(c.conId) == i['conid'] and c.secType == 'OPT' and c.currency == 'USD'
-            and c.lastTradeDateOrContractMonth[:8] == i['expiry'].replace('-', '')
-            and c.right == i['putCall'] and Decimal(str(c.strike)) == Decimal(i['strike'])
-            and Decimal(c.multiplier) == Decimal(i['multiplier'])
-            and c.symbol == i['underlyingSymbol'])
+    if str(c.conId) != i['conid'] or c.secType != i['assetCategory'] or c.currency != i['currency']:
+        return False
+    def same_symbol(left, right):
+        left, right = str(left).upper(), str(right).upper()
+        return left == right or (left.isdigit() and right.isdigit() and int(left) == int(right))
+    if i['assetCategory'] == 'STK':
+        return same_symbol(c.symbol, i['symbol'])
+    if i['assetCategory'] != 'OPT':
+        return False
+    try:
+        return (c.lastTradeDateOrContractMonth[:8] == i['expiry'].replace('-', '')
+                and str(c.right).upper()[:1] == i['putCall']
+                and Decimal(str(c.strike)) == Decimal(i['strike'])
+                and Decimal(str(c.multiplier)) == Decimal(i['multiplier'])
+                and same_symbol(c.symbol, i['underlyingSymbol']))
+    except (ValueError, TypeError, ArithmeticError):
+        return False
+
+
+def quote_error(code):
+    # IBKR can report missing live entitlement while continuing to send the
+    # requested delayed stream. A delayed tick is still labelled as delayed.
+    if code in (10167, 10090):
+        return None
+    if code == 200:
+        return 'IBKR 无法确认此合约（代码 200）'
+    if code in (354, 10089, 10168, 10186, 10197):
+        return f'IBKR 行情不可用（代码 {code}）'
+    return None
+
+
+FALLBACK_CODES = (354, 10089, 10168, 10186)
 
 
 def session_state(details, now=None):
@@ -106,7 +133,11 @@ class IBKRFeed(Feed):
                 side = {1: 'bid', 2: 'ask', 4: 'last', 66: 'bid', 67: 'ask', 68: 'last'}.get(tickType)
                 if i and side:
                     with owner.lock:
-                        owner.quotes[i['conid']][side] = point(price)
+                        q = owner.quotes[i['conid']]
+                        value = point(price)
+                        q[side] = value
+                        if value and q['error'] in (quote_error(code) for code in FALLBACK_CODES):
+                            q['error'] = None
 
             def tickString(self, reqId, tickType, value):
                 i = self.ids.get(reqId)
@@ -131,9 +162,12 @@ class IBKRFeed(Feed):
                 if code in (1101, 1102):
                     self.data_available = True
                 i = self.ids.get(reqId)
-                if i and code in (200, 354, 10089, 10090, 10167, 10168, 10186, 10197):
+                error = quote_error(code)
+                if i and error:
                     with owner.lock:
-                        owner.quotes[i['conid']]['error'] = f'IBKR 行情不可用（代码 {code}）；未申请付费行情'
+                        q = owner.quotes[i['conid']]
+                        if code not in FALLBACK_CODES or not any(q[side] for side in ('bid', 'ask', 'last')):
+                            q['error'] = error
 
         while not self.stop.is_set():
             client = Client()
@@ -145,9 +179,10 @@ class IBKRFeed(Feed):
                 threading.Thread(target=client.run, daemon=True).start()
                 if not client.ready.wait(12):
                     raise TimeoutError('IB handshake')
-                client.reqMarketDataType(2)  # Live where available, frozen when closed.
+                # Live where entitled; otherwise use IBKR's delayed/frozen feed.
+                client.reqMarketDataType(4)
                 for rid, i in client.ids.items():
-                    c = Contract(); c.conId = int(i['conid']); c.exchange = 'SMART'
+                    c = Contract(); c.conId = int(i['conid'])
                     client.reqContractDetails(rid, c)
                 while not self.stop.is_set() and client.isConnected():
                     client.reqCurrentTime()
@@ -158,7 +193,7 @@ class IBKRFeed(Feed):
                             q = self.quotes[client.ids[rid]['conid']]
                             if q['mode'] not in ('frozen', 'delayed_frozen'):
                                 q['market'] = session_state(d)
-                    self.status(healthy, '已连接 · 仅请求现有 OPRA 权限')
+                    self.status(healthy, '已连接 · 只读行情，按实际权限标注延迟')
                     self.stop.wait(8)
             except Exception as exc:
                 self.status(False, 'IB Gateway 连接暂不可用：' + type(exc).__name__)

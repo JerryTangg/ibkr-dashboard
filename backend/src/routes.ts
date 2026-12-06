@@ -1,9 +1,17 @@
 import { env, waitUntil } from 'cloudflare:workers';
-import { authorize, sameOrigin, json, noStore } from './security';
+import { authorize, json, noStore } from './security';
 import { bindings, currentSnapshot, createJob, runJob, writeAudit } from './store';
 import { sha256, AccountingError } from './accounting';
 import {connectionStatus,saveConnection,disconnect,startSync,kickSync} from './sync';
 import {marketManifest,ingestMarket,marketView} from './market-store';
+import {optionsSummary} from './options-store';
+import {positionAverageCosts} from './position-average-cost';
+import {performanceSummary, verifiedOpeningNav} from './performance-store';
+import {summarizeAllocation} from './overview-allocation';
+import {benchmarkPlan, ingestBenchmarks, readBenchmarks} from './benchmark-store';
+import {comparePerformance, PERIODS, type PerformancePeriod} from './performance-comparison';
+import {AccessError, accessFailure, handleAccess, requireAccess, requireCsrf, sessionState} from './access';
+import {requireService} from './service-access';
 
 async function readLimited(request:Request,limit:number):Promise<Uint8Array> {
   if(Number(request.headers.get('content-length')||0)>limit) throw new AccountingError('FILE_TOO_LARGE','文件超过 20 MB 上限');
@@ -29,26 +37,25 @@ async function upload(request:Request,actor:string) {
 async function handle(request:Request) {
   const url=new URL(request.url),path=url.pathname.replace(/^\/api\/v1\//,''),method=request.method;
   const actor=authorize(request);
-  // Outbound local collector uses the same verified owner-private Sites service
-  // boundary as seed. No broker credential is accepted or returned here.
+  // Private Sites dispatch remains required in production; each machine also
+  // needs an application credential restricted to its exact service purpose.
   if(path.startsWith('market/service/')){
-    if(request.headers.has('origin'))return json({error:'SERVICE_ONLY'},403);
+    await requireService(request,env,'market');
+    if(path==='market/service/health'&&method==='GET')return json({authorized:true});
     if(path==='market/service/manifest'&&method==='GET')return json(await marketManifest());
     if(path==='market/service/quotes'&&method==='POST')return json(await ingestMarket(JSON.parse(new TextDecoder().decode(await readLimited(request,256*1024)))));
-    if(path==='market/service/status'&&method==='GET')return json(await marketView());
+    if(path==='market/service/benchmarks'&&method==='GET')return json(await benchmarkPlan());
+    if(path==='market/service/benchmarks'&&method==='POST')return json(await ingestBenchmarks(JSON.parse(new TextDecoder().decode(await readLimited(request,2*1024*1024)))));
     return json({error:'NOT_FOUND'},404);
   }
-  // This specific ingestion route relies on Sites' verified owner-private
-  // dispatch boundary. Dispatch consumes service bearer tokens; it supplies no
-  // visitor identity. All interactive application routes require identity.
+  // seed is only for controlled private platform validation, never a browser.
   if(path==='seed' && method==='POST') {
-    if(request.headers.has('origin')) return json({error:'SERVICE_ONLY'},403);
+    await requireService(request,env,'seed');
     if(url.searchParams.get('action')==='status') {
       const {db}=bindings();
       const id=url.searchParams.get('id');
-      const job=await db.prepare('SELECT id,status,stage,error_code,error_message,snapshot_id FROM jobs WHERE id=?').bind(id).first();
-      const active=await currentSnapshot();
-      return json({job,active:active?{id:active.id,asOf:active.data.period[1],days:active.data.days.length,nav:active.data.days.at(-1)!.nav,checks:active.data.checks}:null});
+      const job=await db.prepare('SELECT id,status,stage,error_code FROM jobs WHERE id=?').bind(id).first();
+      return json({job});
     }
     if(url.searchParams.get('action')==='commit') {
       const body=await request.json() as {hashes:string[];key:string};
@@ -57,9 +64,20 @@ async function handle(request:Request) {
     }
     return upload(request,'site_owner_service');
   }
+  if(request.headers.has('x-fomo-service-token'))return json({error:'SERVICE_SCOPE_REJECTED'},403);
   if(!actor) return json({error:'UNAUTHENTICATED',message:'请先登录 ChatGPT'},401);
-  if(method==='POST' && !sameOrigin(request,env.LOCAL_DEVELOPMENT==='1'?env.APP_ORIGIN:undefined)) return json({error:'ORIGIN_REJECTED'},403);
+  if(path.startsWith('access/'))return handleAccess(request,env,actor,path);
+  const session=await requireAccess(request,env,actor);
+  if(!['GET','HEAD'].includes(method))requireCsrf(request,session,env);
   const {db,bucket}=bindings();
+  if(path==='performance'&&method==='GET') {
+    const period=url.searchParams.get('period')||'all',method=url.searchParams.get('method')||'twr';
+    if(!PERIODS.includes(period as PerformancePeriod)||!['twr','mwr'].includes(method))return json({error:'INVALID_PERFORMANCE_RANGE'},400);
+    const current=await currentSnapshot();if(!current)return json(null);
+    if(url.searchParams.has('snapshot')&&url.searchParams.get('snapshot')!==current.id)return json({error:'SNAPSHOT_CHANGED',message:'账户数据已更新，请刷新页面'},409);
+    const [opening,benchmarks]=await Promise.all([verifiedOpeningNav(current),method==='twr'?readBenchmarks():Promise.resolve({series:{},issues:{}})]);
+    return json(comparePerformance(current,opening,period as PerformancePeriod,method as 'twr'|'mwr',benchmarks));
+  }
   if(path==='market'&&method==='GET')return json(await marketView());
   if(path==='connection'&&method==='GET'){await kickSync();return json(await connectionStatus());}
   if(path==='connection'&&method==='POST')return json(await saveConnection(JSON.parse(new TextDecoder().decode(await readLimited(request,4096))),actor));
@@ -67,7 +85,9 @@ async function handle(request:Request) {
   if(path==='sync'&&method==='POST')return json(await startSync(actor),202);
   if(path==='data' && method==='GET') {
     const current=await currentSnapshot();
-    return json(current?{snapshotId:current.id,...current.data}:null);
+    if (!current) return json(null);
+    const [options, performance] = await Promise.all([optionsSummary(current), performanceSummary(current)]);
+    return json({snapshotId:current.id,...current.data,optionsSummary:options,performance,allocation:summarizeAllocation(current.data),positionAverageCosts:positionAverageCosts(current.data)});
   }
   if(path==='status' && method==='GET') {
     const [jobs,sources,snapshots]=await Promise.all([
@@ -119,9 +139,21 @@ async function handle(request:Request) {
 }
 function validHashes(h:unknown):h is string[] {return Array.isArray(h)&&h.length>0&&h.length<=10&&h.every(v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v));}
 export async function handleApi(request:Request) {
-  try{return await handle(request);}catch(e){
+  try{
+    const response=await handle(request),path=new URL(request.url).pathname;
+    if(!path.startsWith('/api/v1/access/')&&!path.startsWith('/api/v1/market/service/')&&path!=='/api/v1/seed'&&response.ok){
+      // A long response may finish after expiration or reset. Recheck before
+      // handing its body to the browser; polling itself never touches activity.
+      const state=sessionState(await requireAccess(request,env,authorize(request)!));
+      const headers=new Headers(response.headers);headers.set('X-Fomo-Expires-At',String(state.expiresAt));
+      return new Response(response.body,{status:response.status,headers});
+    }
+    return response;
+  }catch(e){
+    if(e instanceof AccessError)return accessFailure(e);
     if(e instanceof AccountingError)return json({error:e.code,message:e.message},422);
     if(e instanceof SyntaxError)return json({error:'INVALID_JSON',message:'请求格式无效'},400);
     return json({error:'SERVICE_UNAVAILABLE',message:'服务暂时不可用，请稍后重试'},503);
   }
 }
+

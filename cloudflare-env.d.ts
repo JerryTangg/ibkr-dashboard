@@ -6,5 +6,10 @@ declare namespace Cloudflare {
     LOCAL_DEVELOPMENT?: string;
     APP_ORIGIN?: string;
     FLEX_ENCRYPTION_KEY?: string;
+    OPTION_CASH_EQUIVALENTS?: string;
+    ACCESS_LOCAL_SETUP?: string;
+    ACCESS_PROVISIONING?: string;
+    MARKET_SERVICE_TOKEN_HASH?: string;
+    SEED_SERVICE_TOKEN_HASH?: string;
   }
 }

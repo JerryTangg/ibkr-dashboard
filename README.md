@@ -48,6 +48,10 @@ IBKR 接口路径：保存连接 → 请求报表 → 记录 ReferenceCode → �
 
 ## 源码与隐私
 
+GitHub 源码仓库公开可读，直接写入权限仅授予所有者。线上账户看板继续保持 owner-private，公开源码不包含账户数据或生产访问权限。
+
+日常 GitHub 同步：先执行 `npm run github:check` 检查差异，再执行 `npm run github:sync -- --push --message "说明本次代码改动"`。两者均使用隔离副本，只有后者上传源码，不发布线上。完整流程与限制见 [GitHub 同步](docs/GITHUB-SYNC.md)。
+
 GitHub 仅保存代码、通用配置和合成测试。真实 XML、持仓/资金明细、Token、截图、计算结果、数据库及本地运行状态必须保留在忽略的 `private/`、`.dev.vars`、`.wrangler/` 等路径。文档和测试断言也不得写入真实账户值。
 
 无私有样本时，`npm test` 会明确跳过依赖它们的历史测试；这不等于真实样本验收通过。本地重放同时需要原始 XML、独立 `golden*.json` 基准和 `private/golden-expectations.json`，缺少基准不得改为零值或自动生成期望值。

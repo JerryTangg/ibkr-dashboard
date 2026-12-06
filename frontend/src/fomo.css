@@ -57,6 +57,7 @@ main:focus { outline: 0; }
 .reference-market > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 17px 0; color: #4b5ec1; font-size: 14px; list-style: none; }
 .reference-market > summary::-webkit-details-marker { display: none; }
 .reference-market[open] > summary svg { transform: rotate(90deg); }
+.reference-market:not([open]) > .market-panel { display: none; }
 .market-recovery { margin: 0 24px 20px; font-size: 14px; color: #815415; line-height: 1.7; padding: 12px 15px; background: #fff7e8; border-radius: 7px; }
 footer { font-size: 12px; color: #738099; padding: 28px 0 24px; display: flex; justify-content: space-between; gap: 16px; }
 footer button { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #617190; }

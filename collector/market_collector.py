@@ -2,8 +2,8 @@
 """Outbound collector for an owner-private Sites dashboard.
 
 Credentials arrive through hidden stdin and live only in this process's memory.
-The two gateways are contacted exclusively on loopback; there is no inbound web
-server, trade context, regulatory snapshot, or subscription purchase operation.
+Market quotes come from Futu OpenD on loopback. The collector does not open
+an IBKR trading session.
 """
 import argparse
 import fcntl
@@ -18,9 +18,8 @@ from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.parse import urlsplit
 from urllib.error import HTTPError
-from common import utcnow
+from common import empty_quote, utcnow
 from futu_feed import FutuFeed
-from ibkr_feed import IBKRFeed
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -39,12 +38,18 @@ class Site:
             raise ValueError('Expected bare origin')
         self.url = url
         self.token = config.get('service_token')
+        self.market_token = config.get('market_token')
+        if not isinstance(self.market_token, str) or len(self.market_token) != 64 or any(c not in '0123456789abcdef' for c in self.market_token):
+            raise ValueError('Missing scoped market credential')
         if not local and not self.token:
             raise ValueError('Missing service token')
         self.opener = build_opener(NoRedirect())
 
     def request(self, path, body=None):
+        if path not in ('manifest', 'quotes', 'benchmarks'):
+            raise ValueError('Unsupported collector operation')
         headers = {'Content-Type': 'application/json', 'User-Agent': 'PrivatePortfolioCollector/1'}
+        headers['X-Fomo-Service-Token'] = self.market_token
         if self.token:
             headers['OAI-Sites-Authorization'] = 'Bearer ' + self.token
         data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode() if body is not None else None
@@ -58,34 +63,45 @@ def run(config, once=False):
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    feeds, feed_stop, manifest = [], threading.Event(), None
+    if not once:
+        from benchmark_feed import benchmark_loop
+        threading.Thread(target=benchmark_loop, args=(site, stop), name='benchmark-history', daemon=True).start()
+    feed, feed_stop, manifest = None, threading.Event(), None
     next_manifest, backoff, sent = 0, 5, 0
     try:
         while not stop.is_set():
             try:
                 if time.monotonic() >= next_manifest:
                     latest = site.request('manifest')
-                    if not latest or not latest.get('instruments'):
-                        raise ValueError('No imported positions')
                     if manifest != latest:
                         feed_stop.set()
-                        for f in feeds:
-                            if f.thread:
-                                f.thread.join(timeout=20)
-                        if any(f.thread and f.thread.is_alive() for f in feeds):
-                            raise RuntimeError('Old broker connection did not stop; refusing duplicate clients')
-                        manifest, feed_stop = latest, threading.Event()
-                        feeds = [FutuFeed([i for i in latest['instruments'] if i['provider'] == 'futu'], feed_stop),
-                                 IBKRFeed([i for i in latest['instruments'] if i['provider'] == 'ibkr'], feed_stop, int(config.get('ibkr_port', 4001)))]
-                        for f in feeds:
-                            f.start()
-                        if once:
+                        if feed and feed.thread:
+                            feed.thread.join(timeout=20)
+                            if feed.thread.is_alive():
+                                raise RuntimeError('Previous OpenD connection is still running')
+                        instruments = [i for i in latest['instruments'] if i['provider'] == 'futu'] if latest else []
+                        feed_stop = threading.Event()
+                        feed = FutuFeed(instruments, feed_stop) if instruments else None
+                        if feed:
+                            feed.start()
+                        manifest = latest
+                        if once and feed:
                             stop.wait(25)
                     next_manifest = time.monotonic() + 60
-                snapshots = [f.snapshot() for f in feeds]
+                if not manifest:
+                    if once:
+                        return
+                    stop.wait(10)
+                    continue
+                futu_state, quotes = feed.snapshot() if feed else ({'connected': False, 'message': '本期没有需订阅的富途标的'}, [])
+                # Older v1 servers require a row for every holding in their manifest.
+                # A disabled placeholder keeps Futu updates compatible during rollout.
+                for instrument in manifest['instruments']:
+                    if instrument['provider'] == 'ibkr':
+                        quotes.append({**empty_quote(instrument), 'error': 'IB Gateway 已停用'})
                 batch = {'version': 1, 'snapshotId': manifest['snapshotId'], 'collectedAt': utcnow(),
-                         'providers': dict(zip(('futu', 'ibkr'), (s[0] for s in snapshots))),
-                         'quotes': [q for s in snapshots for q in s[1]]}
+                         'providers': {'futu': futu_state, 'ibkr': {'connected': False, 'message': 'IB Gateway 已停用'}},
+                         'quotes': quotes}
                 result = site.request('quotes', batch)
                 sent += 1
                 if sent == 1 or once or sent % 30 == 0:
@@ -99,7 +115,7 @@ def run(config, once=False):
             except HTTPError as exc:
                 print(json.dumps({'event': 'http_error', 'status': exc.code}), flush=True)
                 if exc.code in (401, 403):
-                    raise SystemExit('Private site authorization expired; refresh via Sites connector')
+                    raise SystemExit('Private site or scoped market authorization expired; refresh hidden configuration')
                 if exc.code == 422:
                     next_manifest = 0
                 stop.wait(backoff); backoff = min(backoff * 2, 60)
@@ -109,15 +125,14 @@ def run(config, once=False):
                 stop.wait(backoff); backoff = min(backoff * 2, 60)
     finally:
         feed_stop.set()
-        for f in feeds:
-            if f.thread:
-                f.thread.join(timeout=5)
+        if feed and feed.thread:
+            feed.thread.join(timeout=5)
 
 
 if __name__ == '__main__':
     logging.disable(logging.CRITICAL)
     parser = argparse.ArgumentParser()
-    parser.add_argument('--once', action='store_true', help='one real batch, then close both feeds')
+    parser.add_argument('--once', action='store_true', help='send one batch and close the OpenD connection')
     args = parser.parse_args()
     print('Ready for hidden JSON configuration on stdin', flush=True)
     raw = getpass.getpass('') if sys.stdin.isatty() else sys.stdin.readline()

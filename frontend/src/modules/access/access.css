@@ -1,0 +1,52 @@
+.access-page { min-height: 100dvh; background: #fff; color: #17233c; --control-height: 48px; }
+.access-header { padding: 46px 64px 0; }
+.access-brand { display: inline-flex; align-items: center; gap: 12px; color: #0d1731; text-decoration: none; }
+.access-brand img { width: 44px; height: 44px; object-fit: contain; }
+.access-brand span { font-size: 34px; line-height: 44px; font-weight: 700; letter-spacing: -1.2px; }
+.access-main { display: flex; justify-content: center; padding: 52px 24px 80px; }
+.access-content { width: 100%; max-width: 540px; }
+.access-main--login { padding-top: clamp(100px, 20.5vh, 220px); }
+.access-main--setup, .access-main--reset { padding-top: 48px; }
+.access-content h1 { margin: 0; color: #101a35; font-size: 36px; font-weight: 650; line-height: 1.4; letter-spacing: -.5px; outline: none; }
+.access-subtitle { margin: 12px 0 0; color: #64718a; font-size: 20px; line-height: 1.6; }
+.access-content form { margin-top: 40px; }
+.access-field { margin-top: 26px; }
+.access-field:first-child { margin-top: 0; }
+.access-field label, .access-question > span { display: block; margin-bottom: 12px; color: #17233c; font-size: 20px; font-weight: 550; line-height: 28px; }
+.access-page .ui-input { height: 58px; padding: 14px 20px; font-size: 20px; line-height: 28px; color: #17233c; }
+.access-page .ui-input::placeholder { font-size: 20px; color: #78869d; }
+.access-secret { position: relative; }
+.access-secret .ui-input { padding-right: 54px; }
+.access-eye.ui-button { position: absolute; inset: 0 4px 0 auto; display: flex; align-items: center; justify-content: center; width: 44px; padding: 0; border: 0; border-radius: 6px; color: #64718a; background: transparent; cursor: pointer; }
+.access-eye:hover { color: #465ce5; }
+.access-eye:focus-visible, .access-secondary:focus-visible, .access-brand:focus-visible { outline: 2px solid #465ce5; outline-offset: 3px; }
+.access-recovery-field { margin-top: 46px; }
+.access-help { margin: 10px 0 0; color: #64718a; font-size: 15px; line-height: 1.7; }
+.access-submit.ui-button { width: 100%; min-height: 60px; margin-top: 40px; padding: 14px 18px; font-size: 22px; font-weight: 550; }
+.access-secondary.ui-button { display: block; margin: 22px auto 0; padding: 6px 12px; border: 0; border-radius: 4px; background: transparent; color: #465ce5; font-size: 18px; line-height: 28px; cursor: pointer; }
+.access-question { margin-bottom: 30px; }
+.access-question p { margin: 0; font-size: 20px; line-height: 1.7; overflow-wrap: anywhere; }
+.access-error { margin: 18px 0 0; color: #b13f46; font-size: 14px; line-height: 1.7; outline: none; }
+.access-feedback { margin-top: 30px; color: #64718a; font-size: 15px; line-height: 1.8; }
+.access-feedback .ui-button { margin-top: 14px; }
+.access-concealed [data-access-private] { visibility: hidden; }
+@media (max-width: 600px) {
+  .access-header { padding: 28px 24px 0; }
+  .access-brand img { width: 34px; height: 34px; }
+  .access-brand span { font-size: 28px; line-height: 34px; }
+  .access-main { padding: 48px 24px 48px; }
+  .access-main--login { padding-top: clamp(64px, 13vh, 120px); }
+  .access-content h1 { font-size: 26px; }
+  .access-subtitle { font-size: 15px; }
+  .access-content form { margin-top: 30px; }
+  .access-field { margin-top: 20px; }
+  .access-field label, .access-question > span { margin-bottom: 8px; font-size: 15px; line-height: 24px; }
+  .access-recovery-field { margin-top: 28px; }
+  .access-page .ui-input { height: 48px; padding: 10px 14px; font-size: 16px; line-height: 24px; }
+  .access-page .access-secret .ui-input { padding-right: 54px; }
+  .access-page .ui-input::placeholder { font-size: 16px; }
+  .access-help { font-size: 13px; }
+  .access-submit.ui-button { min-height: 48px; margin-top: 28px; padding: 12px 18px; font-size: 17px; }
+  .access-secondary.ui-button { font-size: 15px; line-height: 24px; }
+  .access-question p { font-size: 16px; }
+}

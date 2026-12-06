@@ -3,7 +3,47 @@
 .cash-ledger-toolbar { gap: 20px; flex-wrap: wrap; }
 .cash-filters { display: flex; align-items: center; gap: 8px; }
 .cash-filter-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 24px; border-top: 1px solid #edf0f6; color: #64718a; background: #fafbff; font-size: 12px; }
+
+.cash-balances { margin: 26px 0 0; }
+.cash-balances-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.cash-balances-heading h2 { margin: 0; font-size: 19px; font-weight: 650; color: var(--ink); }
+.cash-balances-heading .ui-button { color: var(--blue); }
+.cash-balances .cash-balance-table { width: 100%; min-width: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.cash-balance-table th, .cash-balance-table td { padding: 6px 12px; text-align: right; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 450; white-space: nowrap; }
+.cash-balance-table tr > :first-child { text-align: left; }
+.cash-balance-table thead th { background: #f8f9fc; font-size: 13px; color: #64738b; }
+.cash-balance-table thead th:first-child { width: 40%; }
+.cash-balance-table thead th:nth-child(2), .cash-balance-table thead th:nth-child(3) { width: 30%; }
+.cash-balance-table tbody th { color: var(--ink); background: #fff; }
+.cash-balance-table tbody th small { margin-left: 8px; color: #76849b; font-size: 12px; }
+.cash-balance-table tbody td { color: #2f405a; }
+.cash-balance-table tfoot th, .cash-balance-table tfoot td { background: #fff; color: var(--ink); border-top: 1px solid var(--line); border-bottom: 0; padding-top: 8px; padding-bottom: 8px; }
+.cash-balance-table tfoot th { font-size: 15px; font-weight: 600; }
+.cash-balance-table tfoot th span { margin-left: 9px; color: #76849b; font-size: 12px; font-weight: 400; }
+.cash-balance-table tfoot td { font-size: 21px; font-weight: 600; letter-spacing: -.3px; }
+.cash-balances-empty { font-size: 11px; color: #76849b; margin: 8px 0 0; }
+.cash-transactions-back { margin: -4px 0 16px; }
+.cash-transactions-back .ui-button { color: #64738b; padding-left: 0; }
+.cash-settlement { margin-top: 20px; }
+.cash-settlement > summary { cursor: pointer; color: #64738b; padding: 12px 0; font-size: 13px; }
+.cash-settlement:not([open]) > div { display: none; }
+.cash-settlement .cash-settlement-table { width: 100%; min-width: 0; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.cash-settlement-table th, .cash-settlement-table td { padding: 10px 12px; text-align: right; }
+.cash-settlement-table tr > :first-child { text-align: left; }
+.cash-settlement .info-note { margin: 14px 0 20px; }
+.cash-transactions .accrual-panel { margin-top: 20px; }
+
 @media (max-width: 760px) {
+  .cash-balances { margin-top: 24px; }
+  .cash-balances-heading h2 { font-size: 17px; }
+  .cash-balance-table th, .cash-balance-table td { padding: 10px 7px; font-size: 12px; }
+  .cash-balance-table thead th { font-size: 11px; }
+  .cash-balance-table thead th:first-child { width: 32%; }
+  .cash-balance-table thead th:nth-child(2), .cash-balance-table thead th:nth-child(3) { width: 34%; }
+  .cash-balance-table tbody th small { display: block; margin-left: 0; margin-top: 3px; font-size: 10px; }
+  .cash-balance-table tfoot th { font-size: 13px; }
+  .cash-balance-table tfoot th span { margin-left: 6px; font-size: 10px; }
+  .cash-balance-table tfoot td { font-size: 17px; }
   .cash-ledger-toolbar { align-items: stretch; gap: 14px; }
   .cash-filters { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .cash-filters .filter-select-trigger { min-width: 0; width: 100%; gap: 7px; padding: 8px 9px; }

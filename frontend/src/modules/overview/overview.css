@@ -40,16 +40,16 @@
   .account-performance { grid-template-columns: 1.1fr 1fr 1fr; margin: 0 0 22px; }
   .account-figure { padding: 0 24px; }
   .account-figure h2 { font-size: 13px; line-height: 1.5; }
-  .account-figure h2 span { font-size: 12px; }
+  .account-figure h2 span { display: inline; font-size: 12px; }
   .account-number { font-size: 30px; line-height: 1.25; letter-spacing: -.9px; margin-top: 6px; }
   .principal .account-number { font-size: 36px; }
   .overview-section-heading { gap: 16px; margin-bottom: 12px; }
-  .overview-section-heading h2 { font-size: 17px; letter-spacing: -.2px; }
+  .overview-section-heading h2 { font-size: 20px; letter-spacing: -.2px; }
   .overview-section-heading h2 span { font-size: 12px; }
   .overview-holdings .overview-section-heading { margin-bottom: 10px; }
-  .overview-holdings-table th { font-size: 12px; padding: 7px 12px; }
-  .overview-holdings-table td { font-size: 14px; line-height: 1.5; padding: 9px 12px; }
-  .overview-holdings-table td strong { font-size: 14px; font-weight: 600; }
+  .overview-holdings-table th { font-size: 13px; padding: 7px 12px; }
+  .overview-holdings-table td { font-size: 16px; line-height: 1.4; padding: 6px 12px; }
+  .overview-holdings-table td strong { font-size: 16px; font-weight: 600; }
   .overview-holdings-table th:last-child, .overview-holdings-table td:last-child { padding-right: 24px; }
   .amount-currency { font-size: 11px; }
   .overview-note, .overview-no-holdings { font-size: 11px; margin-top: 8px; }
@@ -91,6 +91,7 @@
 }
 @media (max-width: 380px) {
   .account-figure h2 span { display: block; }
-  .account-number { font-size: 25px; }
+  .account-figure:not(.principal) h2 { min-height: 42px; }
+  .account-number { font-size: 23px; }
   .principal .account-number { font-size: 40px; }
 }

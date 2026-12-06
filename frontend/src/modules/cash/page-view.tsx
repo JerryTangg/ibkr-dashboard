@@ -1,14 +1,38 @@
 'use client';
 import {useState} from 'react';
-import {ArrowDownLeft, ArrowUpRight, Clock3, RotateCcw} from 'lucide-react';
+import {ArrowDownLeft, ArrowLeft, ArrowUpRight, Clock3, RotateCcw} from 'lucide-react';
 import {type Data, dec, money, signed, date, color, typeName, Empty} from '../shared/ui';
 import {ALL_CURRENCIES, CurrencyFilter, FilterSelect} from '../shared/filter-select';
 import {Button, Pagination} from '../shared/controls';
+import {cashBalances} from './presentation';
 import './cash.css';
 
 const ALL_TYPES = '全部流水';
 
-export function Cash({data}: {data: Data}) {
+function CashSettlementDetails({data}: {data: Data}) {
+  const latest = data.days.at(-1)!;
+  return <details className="cash-settlement"><summary>结算与应计明细</summary><div>
+      <table className="cash-settlement-table" aria-label="现金结算明细"><thead><tr><th scope="col">币种</th><th scope="col">已结算</th><th scope="col">未结算</th></tr></thead>
+        <tbody>{cashBalances(latest, true).filter(cash => !dec(cash.settled).isZero() || !dec(cash.unsettled).isZero()).map(cash => <tr key={cash.currency}><th scope="row">{cash.currency}</th><td>{money(cash.settled)}</td><td>{money(cash.unsettled)}</td></tr>)}</tbody>
+      </table>
+      <div className="info-note"><Clock3 size={16}/>交易日现金包含尚未结算的交易。佣金在成交日扣除，本金与交易税按结算日计入。</div>
+      <section className="panel accrual-panel"><div><h2>净资产中的应计项</h2><p>尚未全部进入现金，单独列入账户净资产</p></div>
+        <div><span>股息及费用应计</span><strong>{signed(latest.dividendAccrual)} USD</strong></div>
+        <div><span>利息应计</span><strong>{signed(latest.interestAccrual)} USD</strong></div>
+        <div><span>合计</span><strong>{signed(latest.accrual)} USD</strong></div>
+      </section>
+    </div></details>;
+}
+
+export function CashTransactions({data, onBack, origin}: {data: Data; onBack: () => void; origin: 'overview' | 'positions'}) {
+  return <div className="cash-transactions">
+    <div className="cash-transactions-back"><Button variant="ghost" size="small" onClick={onBack}><ArrowLeft size={15}/>{origin === 'positions' ? '返回持仓' : '返回总览'}</Button></div>
+    <CashActivity data={data}/>
+    <CashSettlementDetails data={data}/>
+  </div>;
+}
+
+function CashActivity({data}: {data: Data}) {
   const latest = data.days.at(-1)!;
   const [ccy, setCcy] = useState(ALL_CURRENCIES);
   const [type, setType] = useState(ALL_TYPES);
@@ -26,17 +50,7 @@ export function Cash({data}: {data: Data}) {
 
   function clearFilters() {setCcy(ALL_CURRENCIES); setType(ALL_TYPES); setPage(1);}
 
-  return <>
-    <div className="metrics three cash-metrics">
-      {[...latest.cash].sort((a, b) => a.currency === 'USD' ? -1 : b.currency === 'USD' ? 1 : a.currency.localeCompare(b.currency)).map(cash =>
-        <section className="metric" key={cash.currency}>
-          <div className="metric-top"><span className="currency-flag">{cash.currency === 'USD' ? '$' : cash.currency === 'HKD' ? 'HK$' : '€'}</span>{cash.currency} 现金<span className="badge neutral">原币</span></div>
-          <div className="metric-value">{money(cash.balance)}<small>{cash.currency}</small></div>
-          <div className="cash-breakdown"><div>已结算<strong>{money(cash.settled)}</strong></div><div>未结算<strong>{money(cash.unsettled)}</strong></div></div>
-        </section>)}
-    </div>
-    <div className="info-note"><Clock3 size={16}/>交易日现金包含尚未结算的交易。当前口径：佣金在成交日扣除，本金与交易税按结算日计入。</div>
-    <section className="panel cash-ledger">
+  return <section className="panel cash-ledger">
       <div className="table-toolbar cash-ledger-toolbar">
         <div><div className="cash-ledger-heading"><h2>资金流水</h2><span className="cash-result-count" role="status">{rows.length} 条</span></div><p>包含成交收付、双币种换汇、入出金及费用</p></div>
         <div className="cash-filters" role="group" aria-label="资金流水筛选">
@@ -56,11 +70,5 @@ export function Cash({data}: {data: Data}) {
         </tr>)}</tbody>
       </table>{!rows.length && <Empty>没有符合条件的资金流水</Empty>}</div>
       <Pagination label="资金流水分页" page={currentPage} total={rows.length} pageSize={20} onPageChange={setPage}/>
-    </section>
-    <section className="panel accrual-panel"><div><h2>净资产中的应计项</h2><p>尚未全部进入现金，单独列入账户净资产</p></div>
-      <div><span>股息及费用应计</span><strong>{signed(latest.dividendAccrual)} USD</strong></div>
-      <div><span>利息应计</span><strong>{signed(latest.interestAccrual)} USD</strong></div>
-      <div><span>合计</span><strong>{signed(latest.accrual)} USD</strong></div>
-    </section>
-  </>;
+    </section>;
 }

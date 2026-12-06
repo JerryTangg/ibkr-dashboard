@@ -1,0 +1,7 @@
+.detail-drawer .detail-info strong { font-size: 13px; color: #344560; font-variant-numeric: tabular-nums; }
+.detail-drawer .detail-info .positive { color: var(--green); }
+.detail-drawer .detail-info .negative { color: var(--red); }
+.detail-drawer .detail-asof { font-size: 11px; color: #7b89a0; margin-top: 8px; }
+.detail-drawer .detail-info > div { align-items: center; font-size: 12px; }
+.detail-drawer .info-note { line-height: 1.8; align-items: flex-start; }
+.detail-drawer .info-note svg { flex-shrink: 0; margin-top: 3px; }

@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, check } from 'drizzle-orm/sqlite-core';
+import {sql} from 'drizzle-orm';
 
 export const sources = sqliteTable('sources', {
   hash:text('hash').primaryKey(), name:text('name').notNull(), size:integer('size').notNull(),
@@ -30,4 +31,20 @@ export const syncJobs = sqliteTable('sync_jobs', {
   epoch:text('epoch').notNull(),fromDate:text('from_date').notNull(),toDate:text('to_date').notNull(),
   createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
   errorCode:text('error_code'),errorMessage:text('error_message'),importJobId:text('import_job_id'),
+});
+
+export const accessBootstrap = sqliteTable('access_bootstrap', {
+  id: integer('id').primaryKey(), claim: text('claim').notNull(),
+}, table => [check('access_bootstrap_singleton', sql`${table.id}=1`)]);
+export const accessConfig = sqliteTable('access_config', {
+  id: integer('id').primaryKey(), ownerId: text('owner_id').notNull(),
+  passwordHash: text('password_hash').notNull(), answerHash: text('answer_hash').notNull(),
+  question: text('question').notNull(), version: text('version').notNull(),
+}, table => [check('access_config_singleton', sql`${table.id}=1`)]);
+export const accessSessions = sqliteTable('access_sessions', {
+  tokenHash: text('token_hash').primaryKey(), actor: text('actor').notNull(),
+  version: text('version').notNull(), createdAt: integer('created_at').notNull(), lastActiveAt: integer('last_active_at').notNull(),
+}, table => [index('access_sessions_actor').on(table.actor)]);
+export const accessAttempts = sqliteTable('access_attempts', {
+  key: text('key').primaryKey(), bucket: integer('bucket').notNull(), attempts: integer('attempts').notNull(),
 });

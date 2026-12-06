@@ -1,21 +1,67 @@
 'use client';
-import {SegmentedControl} from '../shared/controls';
-import {CurrencyFilter} from '../shared/filter-select';
-import {useEffect,useRef,useState,type ReactNode} from 'react';
-import Decimal from 'decimal.js';
-import {Activity,ArrowDownLeft,ArrowDownToLine,ArrowRight,ArrowUpRight,BarChart3,Bell,CalendarDays,Check,CheckCheck,ChevronDown,ChevronRight,CircleHelp,Clock3,Database,FileCheck2,FileText,History,LayoutDashboard,LockKeyhole,Menu,MoreHorizontal,RefreshCw,Search,ShieldCheck,Upload,Wallet,X,AlertCircle,BriefcaseBusiness,SlidersHorizontal,LogOut,Layers} from 'lucide-react';
-import type {Day,Position,Row,Snapshot} from '@backend/accounting';
+import {useState} from 'react';
+import {ArrowDown, ArrowUp, ChevronRight} from 'lucide-react';
+import type {Row} from '@backend/accounting';
+import {Button, SegmentedControl, Pagination} from '../shared/controls';
+import {type Data, dec, money, signed, date, quantity, color, Empty} from '../shared/ui';
+import {holdingQuote} from '../positions/quote-presentation';
+import type {MarketState} from '../shared/market-panel';
+import {OptionsMetrics} from './summary';
+import './options.css';
 
-import {type Data,type Status,type Tab,dec,total,money,signed,date,short,quantity,color,company,typeName,checkName,tabs,Badge,Logo,Metric,Empty} from '@/modules/shared/ui';
-export function Options({data,onDetail}:{data:Data;onDetail:(p:Row)=>void}){
-  const [filter,setFilter]=useState('未平仓'),[ccy,setCcy]=useState('全部币种');
-  const open=data.options.filter(o=>!dec(o.endingQuantity).isZero());
-  const filtered=data.options.filter(o=>(filter==='全部'||(filter==='未平仓'?!dec(o.endingQuantity).isZero():dec(o.endingQuantity).isZero()))&&(ccy==='全部币种'||o.currency===ccy)).sort((a,b)=>b.expiry.localeCompare(a.expiry));
-  const summary=(key:string,c:string)=>total(data.options.filter(o=>o.currency===c).map(o=>o[key]||0));
-  return <><div className="option-summary"><section className="panel option-summary-main"><span className="eyebrow">OPTIONS PERFORMANCE</span><h2>期权收益，按归属看清楚</h2><p>权利金净收款分为：已实现收益、未平仓成本，以及转入股票的指派权利金。</p><div className="option-currency-grid">{['USD','HKD'].map(c=><div key={c}><span className="currency-label">{c}</span><strong className={color(summary('realized',c))}>{signed(summary('realized',c))}</strong><span>累计已实现 · 已扣成交费用</span></div>)}</div></section><section className="panel mini-summary"><span className="mini-icon"><Layers size={19}/></span><span>未平仓合约</span><strong>{open.length}<small>个合约 / {quantity(total(open.map(o=>dec(o.endingQuantity).abs())).toFixed())} 张</small></strong><div className="mini-divider"/>{['USD','HKD'].map(c=><div className="summary-line" key={c}><span>{c} 日终浮动盈亏</span><b className={color(summary('unrealized',c))}>{signed(summary('unrealized',c))}</b></div>)}</section></div>
-    <section className="panel"><div className="table-toolbar"><SegmentedControl label="期权状态" value={filter} onValueChange={setFilter} options={['未平仓','已结束','全部'].map(value=>({value,label:value,count:value==='未平仓'?open.length:value==='全部'?data.options.length:data.options.length-open.length}))}/><CurrencyFilter ariaLabel="期权币种" value={ccy} onValueChange={setCcy} currencies={['USD','HKD']}/></div><div className="table-scroll"><table><thead><tr><th>合约 / 标的</th><th>到期日</th><th>数量 / 乘数</th><th>权利金净收款</th><th>已实现盈亏</th><th>未实现盈亏</th><th>状态</th></tr></thead><tbody>{filtered.map(o=>{
-      const isOpen=!dec(o.endingQuantity).isZero(),assigned=dec(o.transferredToStock||0).gt(0),expired=data.events.some(e=>e.conid===o.conid&&e.transactionType==='Expiration');
-      return <tr key={o.conid} onClick={()=>onDetail(o)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onDetail(o);}}}><td><div className="instrument"><Logo symbol={o.underlyingSymbol}/><div><strong>{o.underlyingSymbol} <span className="inline-type">{money(o.strike)} {o.putCall==='P'?'PUT':'CALL'}</span></strong><span>{o.currency} · {company(o.underlyingSymbol)}</span></div></div></td><td>{date(o.expiry)}</td><td>{quantity(o.endingQuantity)}<small>乘数 ×{quantity(o.multiplier)}</small></td><td>{money(o.netPremiumCash)}<small>{o.currency}</small></td><td className={color(o.realized)}>{signed(o.realized)}</td><td className={color(o.unrealized)}>{signed(o.unrealized)}</td><td><span className={`state-tag ${isOpen?'open':assigned?'assigned':''}`}>{isOpen?'未平仓':assigned?'已指派':expired?'已到期':'已平仓'}</span></td></tr>;
-    })}</tbody></table>{!filtered.length&&<Empty>没有符合条件的期权</Empty>}</div></section>
-    <div className="two-panels"><section className="panel"><div className="panel-heading"><div><h2>指派权利金归属</h2><p>转入股票成本或卖出收益，避免重复确认</p></div><ArrowDownLeft size={18}/></div>{data.assignments.map(a=><div className="assignment-row" key={a.optionTradeId}><span className="event-icon"><ArrowDownLeft size={16}/></span><div><strong>{data.options.find(o=>o.conid===a.conid)?.underlyingSymbol} 股票交割</strong><span>{date(a.date)} · {a.option}</span></div><strong>{money(a.premium)}<small>{a.currency} 已转入</small></strong></div>)}<div className="table-footer">权利金已从期权成本移出，与股票交割逐笔关联。</div></section><section className="panel"><div className="panel-heading"><div><h2>空头 Put 交割义务</h2><p>合约数量 × 乘数 × 行权价</p></div><ShieldCheck size={18}/></div>{['USD','HKD'].map(c=>{const obligation=total(open.filter(o=>o.currency===c&&o.putCall==='P'&&dec(o.endingQuantity).lt(0)).map(o=>dec(o.endingQuantity).abs().times(o.multiplier).times(o.strike)));return <div className="obligation" key={c}><span>{c} 名义交割额</span><strong>{money(obligation)}</strong></div>;})}<div className="info-note compact"><CircleHelp size={15}/>名义交割额不等于保证金；本页不估算券商可用资金。</div></section></div></>;
+const price = (value: string | ReturnType<typeof dec> | null) => value === null ? '—' : dec(value).toNumber().toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4});
+const PAGE_SIZE = 20;
+export function Options({data, market, onDetail}: {data: Data; market: MarketState; onDetail: (row: Row) => void}) {
+  const [status, setStatus] = useState('持有中'), [kind, setKind] = useState('全部');
+  const [ascending, setAscending] = useState(true), [page, setPage] = useState(1);
+  const latest = data.days.at(-1)!;
+  const holdings = new Map(latest.positions.filter(p => p.assetCategory === 'OPT').map(p => [p.conid, p]));
+  const open = data.options.filter(o => !dec(o.endingQuantity).isZero()), ended = status === '已结束';
+  const filtered = data.options.filter(o => (ended ? dec(o.endingQuantity).isZero() : !dec(o.endingQuantity).isZero())
+    && (kind === '全部' || o.putCall === (kind === 'Put' ? 'P' : 'C')))
+    .sort((a, b) => (ascending ? 1 : -1) * a.expiry.localeCompare(b.expiry) || a.conid.localeCompare(b.conid));
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+  const shown = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const endedLabel = (o: Row) => dec(o.transferredToStock || '0').gt(0) ? '已指派'
+    : data.events.some(e => e.conid === o.conid && e.transactionType === 'Expiration') ? '已到期' : '已平仓';
+  return <div className="options-view">
+    <OptionsMetrics summary={data.optionsSummary}/>
+    <section className="options-contracts" aria-label="期权合约">
+      <div className="options-tabs"><SegmentedControl label="期权状态" value={status} onValueChange={next => {setStatus(next); setPage(1);}} options={[
+        {value: '持有中', label: '持有中', count: open.length}, {value: '已结束', label: '已结束', count: data.options.length - open.length},
+      ]}/></div>
+      <div className="options-toolbar">
+        <SegmentedControl label="期权类型" value={kind} onValueChange={next => {setKind(next); setPage(1);}} options={['全部', 'Put', 'Call'].map(value => ({value, label: value}))}/>
+        <Button variant="bare" className="options-sort" onClick={() => {setAscending(!ascending); setPage(1);}} aria-label={`到期日${ascending ? '升序' : '降序'}，点击切换`}>
+          到期日{ascending ? <ArrowUp size={15}/> : <ArrowDown size={15}/>}</Button>
+      </div>
+      <div className="table-scroll options-scroll" role="region" aria-label="期权合约列表" tabIndex={0}>
+        <table className="options-table"><thead><tr><th scope="col">合约</th>
+          {ended ? <><th scope="col">权利金净收款</th><th scope="col">累计已实现</th><th scope="col">状态</th></> : <><th scope="col">参考价</th><th scope="col">持仓均价</th><th scope="col">数量（张）</th></>}
+          <th scope="col" aria-sort={ascending ? 'ascending' : 'descending'}>到期日</th><th scope="col">{ended ? '转入股票权利金' : '持仓盈亏'}</th><th scope="col"><span className="sr-only">详情</span></th></tr></thead>
+          <tbody>{shown.map(o => {
+            const p = holdings.get(o.conid), quote = p ? holdingQuote(p, data.snapshotId, latest.date, market) : null;
+            const cost = data.positionAverageCosts?.byConid[o.conid];
+            return <tr key={o.conid} tabIndex={0} aria-label={`查看 ${o.underlyingSymbol} ${o.strike} ${o.putCall === 'P' ? 'PUT' : 'CALL'} 明细`}
+              onClick={() => onDetail(o)} onKeyDown={event => {if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); onDetail(o);}}}>
+              <td className="option-contract"><strong>{o.underlyingSymbol} {money(o.strike).replace(/\.00$/, '')} {o.putCall === 'P' ? 'PUT' : 'CALL'}</strong><small>{o.currency} ×{quantity(o.multiplier)}</small></td>
+              {ended ? <>
+                <td><span className="option-cell-label">权利金净收款</span>{money(o.netPremiumCash)}</td>
+                <td className={color(o.realized)}><span className="option-cell-label">累计已实现</span>{signed(o.realized)}</td>
+                <td><span className="option-cell-label">状态</span><span className="option-ended-state">{endedLabel(o)}</span></td>
+              </> : <>
+                <td title={quote?.title}><span className="option-cell-label">参考价</span>{price(quote?.value ?? null)}<small className={quote?.live ? 'quote-live' : ''}>{quote?.label || '暂无报价'}</small>{quote?.asOf && <small>{quote.asOf}</small>}</td>
+                <td title={cost?.issue || '按成交加权计算，包含交易费用；盈亏使用报表 FIFO 口径'}><span className="option-cell-label">持仓均价</span>{price(cost?.unitPrice ?? null)}</td>
+                <td><span className="option-cell-label">数量（张）</span>{quantity(o.endingQuantity)}</td>
+              </>}
+              <td><span className="option-cell-label">到期日</span>{date(o.expiry)}</td>
+              <td className={ended ? '' : color(o.unrealized)}><span className="option-cell-label">{ended ? '转入股票权利金' : '持仓盈亏'}</span>{ended ? money(o.transferredToStock || '0') : signed(o.unrealized)}</td>
+              <td className="option-chevron"><ChevronRight size={16} aria-hidden="true"/></td>
+            </tr>;
+          })}</tbody></table>
+        {!shown.length && <Empty>{kind === '全部' ? `暂无${ended ? '已结束' : '持有中'}的期权` : `暂无${ended ? '已结束' : '持有中'}的 ${kind} 合约`}</Empty>}
+      </div>
+      {filtered.length > PAGE_SIZE ? <Pagination page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage} label="期权合约分页"/> : <div className="options-count" role="status">{filtered.length} 个合约</div>}
+    </section>
+  </div>;
 }

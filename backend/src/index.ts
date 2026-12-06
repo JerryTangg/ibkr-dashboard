@@ -19,7 +19,7 @@ export default {
     if(!env.ASSETS)return new Response('API service. Frontend runs separately.',{status:404});
     // Sites may not apply the SPA fallback from the build's Wrangler metadata.
     // Resolve known client routes explicitly so bookmarks and refreshes work.
-    const clientRoute=['/positions','/options','/cash','/data'].includes(url.pathname.replace(/\/$/,''));
+    const clientRoute=['/positions','/options','/cash','/cash/transactions','/data'].includes(url.pathname.replace(/\/$/,''));
     let assetRequest=request;
     if(clientRoute && ['GET','HEAD'].includes(request.method)){
       const entryUrl=new URL(request.url);entryUrl.pathname='/';entryUrl.search='';
@@ -27,6 +27,7 @@ export default {
     }
     const response=await env.ASSETS.fetch(assetRequest);
     const headers=new Headers(response.headers);
+    headers.set('Cache-Control','private, no-store, max-age=0');
     headers.set('X-Content-Type-Options','nosniff');headers.set('Referrer-Policy','same-origin');
     headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'");
     return new Response(response.body,{status:response.status,headers});

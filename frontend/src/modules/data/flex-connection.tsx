@@ -1,19 +1,100 @@
+'use client';
+import {useCallback, useEffect, useState} from 'react';
+import {ChevronDown, RefreshCw, ShieldCheck, Upload} from 'lucide-react';
 import {Button, TextInput} from '../shared/controls';
-import {useEffect,useState} from 'react';
-import {Activity,ChevronRight,Link2,RefreshCw,ShieldCheck,Unplug,KeyRound} from 'lucide-react';
-import {Badge} from '../shared/ui';
-type Connection={configured:boolean;encryptionReady:boolean;queryId:string|null;tokenMask:string|null;expiresAt:string|null;jobs:{id:string;status:string;stage:string;error_message:string|null;created_at:string;next_attempt_at:number;import_status:string|null;import_error:string|null}[]};
-export function FlexConnection({onChange}:{onChange:()=>Promise<void>}){
-  const [state,setState]=useState<Connection|null>(null),[editing,setEditing]=useState(false),[token,setToken]=useState(''),[queryId,setQueryId]=useState(''),[expiry,setExpiry]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState('');
-  async function load(){try{const r=await fetch('/api/v1/connection',{cache:'no-store'});if(r.ok)setState(await r.json() as Connection);}catch{setMessage('连接状态暂时无法读取');}}
-  useEffect(()=>{void load();},[]);
-  useEffect(()=>{if(!state?.jobs.some(j=>['queued','running','waiting'].includes(j.status)||['queued','running'].includes(j.import_status||'')))return;const t=setInterval(()=>{void load();void onChange();},4000);return()=>clearInterval(t);},[state]);
-  async function action(path:string,body:unknown){setBusy(path);setMessage('');try{const r=await fetch(`/api/v1/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),v=await r.json() as {message?:string};if(!r.ok)throw Error(v.message||'操作未完成');setMessage(path==='sync'?'已向 IBKR 请求报表，获取后自动进入核算和对账。':path==='connection'?'连接配置已加密保存，点击同步即可验证。':'已停用连接，历史数据继续保留。');setToken('');setEditing(false);await load();await onChange();}catch(e){setMessage((e as Error).message);}finally{setBusy('');}}
-  return <section id="report-connection" className="panel flex-connection"><div className="panel-heading"><div><h2><Link2 size={17}/>连接 Interactive Brokers</h2><p>通过官方 Flex Web Service 获取持仓、成交、现金与期权事件</p></div>{state?.configured?<Badge>已配置</Badge>:<Badge neutral>待配置</Badge>}</div>
-    <div className="connection-body"><div className="connection-status"><span className="connection-brand">IB</span><div><strong>IBKR Flex · 只读报表</strong><span>{state?.configured?`Query ${state.queryId} · Token ${state.tokenMask}${state.expiresAt?` · ${state.expiresAt} 到期`:''}`:'配置 Flex Token 与 Query ID，即可更新日终报表'}</span></div><div className="connection-actions">{state?.configured&&<Button variant="primary" disabled={!!busy} onClick={()=>void action('sync',{})}><RefreshCw size={14} className={busy==='sync'?'spin':''}/>立即同步</Button>}<Button variant="secondary" aria-expanded={editing} onClick={()=>{setEditing(!editing);setQueryId(state?.queryId||'');}}><KeyRound size={13}/>{editing?'收起配置':state?.configured?'更新凭证':'配置连接'}</Button></div></div>
-    {editing&&<form className="connection-form" onSubmit={e=>{e.preventDefault();void action('connection',{token,queryId,expiresAt:expiry||undefined});}}><div className="connection-form-fields"><label>Flex Token<TextInput required type="password" inputMode="numeric" autoComplete="off" value={token} onChange={e=>setToken(e.target.value.trim())} placeholder="粘贴只读 Flex Token" minLength={10} maxLength={100}/></label><label>Query ID<TextInput required inputMode="numeric" value={queryId} onChange={e=>setQueryId(e.target.value.trim())} placeholder="查询列表中的数字 ID" maxLength={20}/></label><label>Token 到期日（可选）<TextInput type="date" value={expiry} onChange={e=>setExpiry(e.target.value)}/></label></div><div className="connection-form-bottom"><span><ShieldCheck size={13}/>Token 加密保存，接口不会回传明文</span><Button type="submit" variant="primary" disabled={!!busy||!state?.encryptionReady}>保存连接</Button></div>{!state?.encryptionReady&&<p className="negative">需先在服务器配置凭证加密密钥。</p>}</form>}
-    {message&&<p className="connection-message" role="status">{message}</p>}
-    {state?.jobs[0]&&<div className="connection-job"><Activity size={15}/><span>{state.jobs[0].import_status==='published'?'IBKR 报表已通过对账并更新看板':state.jobs[0].import_status==='quarantined'?'报表对账需要复核，保留原快照':state.jobs[0].stage}{(state.jobs[0].import_error||state.jobs[0].error_message)&&<small>{state.jobs[0].import_error||state.jobs[0].error_message}</small>}</span><span className="state-tag">{state.jobs[0].import_status==='published'?'同步完成':state.jobs[0].import_status==='quarantined'?'待复核':({queued:'已排队',running:'处理中',waiting:'等待报表',downloaded:'已获取，进入对账',needs_attention:'需要处理',cancelled:'已停止'})[state.jobs[0].status]||state.jobs[0].status}</span></div>}
-    <div className="connection-help"><p>在 IBKR「业绩与报告 → 自主查询 / Flex Queries」开启 Flex Web Service，获取 Token，并找到查询模板的 Query ID。模板需选择 XML、按日拆分与当前核算所需的完整字段。</p><a href="https://www.ibkrguides.com/clientportal/performanceandstatements/flex-web-service.htm" target="_blank" rel="noreferrer">查看 IBKR 官方配置说明<ChevronRight size={12}/></a><span>当前支持手动触发日终同步；尚未配置定时运行。报表生成较久时，任务进度会保存，可返回页面继续。</span></div>
-    {state?.configured&&<Button variant="danger" size="small" disabled={!!busy} onClick={()=>void action('connection/disconnect',{})}><Unplug size={12}/>停用连接并移除保存的 Token</Button>}</div></section>;
+import {date} from '../shared/ui';
+import {apiFetch} from '../access/transport';
+
+type Connection = {
+  configured: boolean; encryptionReady: boolean; queryId: string | null; tokenMask: string | null; expiresAt: string | null;
+  jobs: {id: string; status: string; stage: string; error_message: string | null; created_at: string;
+    next_attempt_at: number; import_status: string | null; import_error: string | null}[];
+};
+
+export function FlexConnection({onChange, asOf, section, onImport, uploading}: {
+  onChange: () => Promise<void>; asOf?: string; section: string; onImport: () => void; uploading: boolean;
+}) {
+  const [state, setState] = useState<Connection | null>(null);
+  const [open, setOpen] = useState(!asOf || section === 'report-connection');
+  const [editing, setEditing] = useState(false);
+  const [token, setToken] = useState('');
+  const [queryId, setQueryId] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [message, setMessage] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [busy, setBusy] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const response = await apiFetch('/api/v1/connection', {cache: 'no-store', signal: AbortSignal.timeout(12000)});
+      if (!response.ok) throw Error(response.status === 401 ? '会话已过期，请重新登录' : '连接状态暂时无法读取');
+      setState(await response.json() as Connection);
+      setLoadError('');
+    } catch (error) {
+      setLoadError((error as Error).name === 'TimeoutError' ? '读取连接超时，请重试' : (error as Error).message);
+    }
+  }, []);
+  const active = !!state?.jobs.some(job => ['queued', 'running', 'waiting'].includes(job.status) || ['queued', 'running'].includes(job.import_status || ''));
+  useEffect(() => {void load();}, [load]);
+  useEffect(() => {if (section === 'report-connection') setOpen(true);}, [section]);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => {void load(); void onChange();}, 4000);
+    return () => clearInterval(timer);
+  }, [active, load, onChange]);
+
+  async function action(path: string, body: unknown) {
+    setBusy(path); setMessage('');
+    try {
+      const response = await apiFetch(`/api/v1/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const result = await response.json() as {message?: string};
+      if (!response.ok) throw Error(result.message || '操作未完成');
+      setMessage(path === 'sync' ? '已请求更新账户数据。' : path === 'connection' ? '连接已保存，可更新账户数据。' : '连接已停用。');
+      setToken(''); setEditing(false);
+      await load(); await onChange();
+    } catch (error) {setMessage((error as Error).message);}
+    finally {setBusy('');}
+  }
+  const job = state?.jobs[0];
+  const jobLabel = job?.import_status === 'published' ? '账户数据已更新'
+    : job?.import_status === 'quarantined' ? '本次更新需要检查，继续使用上次数据'
+    : job?.import_status === 'failed' || job?.status === 'needs_attention' ? '本次更新未完成'
+    : job ? ({queued: '等待更新', running: '正在获取账户数据', waiting: '等待 IBKR 生成数据', downloaded: '正在处理账户数据', cancelled: '更新已停止'})[job.status] || job.stage : '';
+
+  return <details id="report-connection" className="data-account-panel" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary><span><strong>账户数据</strong><small>{asOf ? `截至 ${date(asOf)} · IBKR Flex 日终数据` : '尚未添加账户数据'}</small></span>
+      <span className="data-account-action">{active ? '更新中' : '更新与设置'}<ChevronDown size={16} aria-hidden="true"/></span>
+    </summary>
+    <div className="data-account-body">
+      <p className="data-account-description">持仓数量、成本和现金通过此处更新，现价随行情自动更新。</p>
+      <div className="data-account-toolbar">
+        <div><strong>IBKR Flex</strong><span>{loadError ? '状态未知' : state ? state.configured ? '已配置' : '未配置' : '正在读取连接…'}</span></div>
+        <div className="data-account-buttons">
+          {state?.configured && <Button variant="primary" disabled={!!busy || active || !!loadError} onClick={() => void action('sync', {})}>
+            <RefreshCw size={14} className={busy === 'sync' || active ? 'spin' : ''}/>{active ? '正在更新' : '更新账户数据'}
+          </Button>}
+          <Button variant="secondary" disabled={!state || !!busy || !!loadError} aria-expanded={editing} aria-controls="flex-connection-form" onClick={() => {
+            setEditing(!editing); setToken(''); setQueryId(state?.queryId || ''); setExpiry(state?.expiresAt || '');
+          }}>{editing ? '收起设置' : state?.configured ? '连接设置' : '配置连接'}</Button>
+        </div>
+      </div>
+      {loadError && <div className="data-account-feedback" role="status"><span>{loadError}</span><Button variant="ghost" size="small" onClick={() => void load()}>重试</Button></div>}
+      {editing && <form id="flex-connection-form" className="data-account-form" onSubmit={event => {
+        event.preventDefault(); void action('connection', {token, queryId, expiresAt: expiry || undefined});
+      }}>
+        <div className="data-account-fields">
+          <label>Flex Token<TextInput required type="password" inputMode="numeric" autoComplete="off" value={token} onChange={event => setToken(event.target.value.trim())} placeholder="输入 Flex Token" minLength={10} maxLength={100}/></label>
+          <label>Query ID<TextInput required inputMode="numeric" value={queryId} onChange={event => setQueryId(event.target.value.trim())} placeholder="查询 ID" maxLength={20}/></label>
+          <label>Token 到期日（可选）<TextInput type="date" value={expiry} onChange={event => setExpiry(event.target.value)}/></label>
+        </div>
+        <p className="data-account-help">在 IBKR 的 Flex Queries 中开启 Web Service，使用 XML 日报模板。<a href="https://www.ibkrguides.com/clientportal/performanceandstatements/flex-web-service.htm" target="_blank" rel="noreferrer">配置说明</a></p>
+        <div className="data-account-form-actions"><span><ShieldCheck size={14}/>Token 加密保存</span><Button type="submit" variant="primary" disabled={!!busy || !state?.encryptionReady}>保存连接</Button></div>
+        {!state?.encryptionReady && <p className="negative">服务器尚未配置凭证加密密钥，暂时无法保存。</p>}
+        {state?.configured && <Button variant="danger" size="small" disabled={!!busy || active} onClick={() => void action('connection/disconnect', {})}>停用连接并移除 Token</Button>}
+      </form>}
+      {message && <p className="data-account-feedback" role="status">{message}</p>}
+      {job && <p className="data-account-job" role="status">{jobLabel}{(job.import_error || job.error_message) && <small>{job.import_error || job.error_message}</small>}</p>}
+      <p className="data-account-hint">按需手动更新；尚未启用定时同步。</p>
+      {!asOf && <Button variant="ghost" disabled={uploading} onClick={onImport}><Upload size={14}/>{uploading ? '正在导入…' : '或导入 XML 文件'}</Button>}
+    </div>
+  </details>;
 }

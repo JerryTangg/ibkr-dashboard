@@ -1,0 +1,132 @@
+import Decimal from 'decimal.js';
+import type {Day, Row, Snapshot} from './accounting';
+
+export type CurrencyAmount = {currency: string; amount: string};
+export type OptionEarnings = {amount: string | null; currencies: CurrencyAmount[]; issue: string | null};
+export type OptionsSummary = {
+  asOf: string; currency: 'USD';
+  cash: {amount: string | null; settled: string | null; pendingDebits: string | null; accruedDebits: string | null;
+    equivalents: {symbol: string; amount: string}[]; putReserve: string | null; remaining: string | null; issue: string | null};
+  unrealized: OptionEarnings; realized: OptionEarnings;
+};
+
+const zero = () => new Decimal(0);
+function number(value: string | undefined, field: string): Decimal {
+  if (value === undefined || value === '') throw Error(`缺少${field}`);
+  try {const n = new Decimal(value); if (n.isFinite()) return n;} catch { /* reject, never fill */ }
+  throw Error(`${field}无效`);
+}
+function rate(day: Day, currency: string) {
+  const n = number(day.rates[currency], `${currency} 汇率`);
+  if (n.lte(0)) throw Error(`${currency} 汇率无效`);
+  return n;
+}
+const issue = (error: unknown) => error instanceof Error ? error.message : '汇总暂不可用';
+const add = (map: Map<string, Decimal>, currency: string, amount: Decimal) => map.set(currency, (map.get(currency) ?? zero()).plus(amount));
+const currencyRows = (map: Map<string, Decimal>) => [...map].sort(([a], [b]) => a.localeCompare(b)).map(([currency, amount]) => ({currency, amount: amount.toFixed()}));
+
+// Derived planning view only: never changes the source snapshot, NAV or FIFO.
+// Asset preferences are private runtime configuration, not portfolio data in source.
+export function summarizeOptions(snapshot: Snapshot, cashEquivalentSymbols: string[] = [], pendingFxTrades: Row[] = [], optionInstruments: Row[] = []): OptionsSummary {
+  const last = snapshot.days.at(-1);
+  const result: OptionsSummary = {
+    asOf: last?.date ?? '', currency: 'USD',
+    cash: {amount: null, settled: null, pendingDebits: null, accruedDebits: null, equivalents: [], putReserve: null, remaining: null, issue: null},
+    unrealized: {amount: null, currencies: [], issue: null}, realized: {amount: null, currencies: [], issue: null},
+  };
+  if (!last || snapshot.status !== 'passed') {
+    result.cash.issue = result.unrealized.issue = result.realized.issue = '缺少已核验的账户快照';
+    return result;
+  }
+  const liveOptions = last.positions.filter(p => p.assetCategory === 'OPT');
+  try {
+    const native = new Map<string, Decimal>(); let base = zero();
+    for (const p of liveOptions) {
+      const amount = number(p.unrealized, '持仓盈亏');
+      add(native, p.currency, amount);
+      base = base.plus(amount.times(rate(last, p.currency)));
+    }
+    result.unrealized = {amount: base.toFixed(), currencies: currencyRows(native), issue: null};
+  } catch (error) {result.unrealized.issue = issue(error);}
+  try {
+    const days = new Map(snapshot.days.map(day => [day.date, day]));
+    const native = new Map<string, Decimal>(); let base = zero();
+    for (const t of snapshot.trades.filter(t => t.assetCategory === 'OPT')) {
+      const amount = number(t.calculatedRealized, '已实现盈亏');
+      add(native, t.currency, amount);
+      if (amount.isZero()) continue;
+      const day = days.get(t.reportDate);
+      if (!day) throw Error('缺少收益确认日汇率');
+      base = base.plus(amount.times(rate(day, t.currency)));
+    }
+    // Transferred assignment premiums are already excluded by the FIFO ledger.
+    result.realized = {amount: base.toFixed(), currencies: currencyRows(native), issue: null};
+  } catch (error) {result.realized.issue = issue(error);}
+  try {
+    let settled = zero(), pendingDebits = zero();
+    for (const row of last.cash) settled = settled.plus(number(row.settled, '已结算现金').times(rate(last, row.currency)));
+    const trades = new Map([...snapshot.trades, ...pendingFxTrades].map(t => [t.tradeID, t]));
+    // The replay cash-event amount includes immediately settled commissions.
+    // Remove that commission from a pending leg so it is not deducted twice.
+    for (const event of snapshot.cashEvents) {
+      if (!event.settleDate) throw Error('缺少现金结算日期');
+      if (event.settleDate <= last.date) continue;
+      let pending = number(event.amount, '待结算现金');
+      if (['Security trade', 'FX trade'].includes(event.type)) {
+        const trade = trades.get(event.transactionID);
+        if (!trade) throw Error('待结算换汇需核验后计入现金');
+        if (event.type === 'FX trade') {
+          const [base, quote] = trade.symbol.split('.');
+          if (trade.assetCategory !== 'CASH' || quote !== trade.currency || trade.settleDateTarget !== event.settleDate
+            || !number(trade.quantity, '换汇数量').times(number(trade.tradePrice, '换汇价格')).negated().eq(number(trade.proceeds, '换汇资金腿'))) throw Error('换汇资金腿与原始报表不一致');
+          const legs = new Map<string, Decimal>();
+          add(legs, base, number(trade.quantity, '换汇数量'));
+          add(legs, quote, number(trade.proceeds, '换汇资金腿').plus(number(trade.taxes || '0', '换汇税费')));
+          add(legs, trade.ibCommissionCurrency || quote, number(trade.ibCommission, '换汇佣金'));
+          if (!legs.get(event.currency)?.eq(pending)) throw Error('换汇流水与原始报表不一致');
+        }
+        if ((trade.ibCommissionCurrency || trade.currency) === event.currency) pending = pending.minus(number(trade.ibCommission, '成交费用'));
+      }
+      if (pending.lt(0)) pendingDebits = pendingDebits.minus(pending.times(rate(last, event.currency)));
+    }
+    const accruedDebits = Decimal.min(number(last.interestAccrual, '应计利息'), 0).negated();
+    const cash = settled.minus(pendingDebits).minus(accruedDebits);
+    const equivalents = [...new Set(cashEquivalentSymbols.map(s => s.trim().toUpperCase()).filter(Boolean))].map(symbol => {
+      let value = zero();
+      for (const p of last.positions.filter(p => p.assetCategory === 'STK' && p.symbol.toUpperCase() === symbol)) {
+        if (number(p.quantity, '现金管理资产数量').gt(0)) value = value.plus(number(p.value, '现金管理资产市值').times(rate(last, p.currency)));
+      }
+      return {symbol, amount: value.toFixed()};
+    });
+    let putReserve = zero();
+    for (const p of liveOptions) {
+      const q = number(p.quantity, '期权数量');
+      if (q.gte(0) || p.putCall === 'C') continue;
+      const multiplier = number(p.multiplier, '合约乘数'), strike = number(p.strike, '行权价');
+      // Selling a cash-secured put does not require a prior stock holding.
+      // Verify its underlying and physical settlement from SecuritiesInfo.
+      const instruments = optionInstruments.filter(row => row.conid === p.conid);
+      if (!instruments.length) throw Error('缺少 Put 合约交割资料，暂不计算剩余现金');
+      for (const row of instruments) {
+        if (row.underlyingCategory !== 'STK' || row.settlementPolicyMethod !== 'Delivery'
+          || !p.underlyingConid || !p.underlyingSymbol
+          || ['assetCategory', 'symbol', 'currency', 'underlyingConid', 'underlyingSymbol', 'expiry', 'putCall'].some(field => row[field] !== p[field])
+          || !number(row.multiplier, '合约资料乘数').eq(multiplier) || !number(row.strike, '合约资料行权价').eq(strike)
+          || (row.subCategory && row.subCategory !== 'P') || /adjust|non.?standard/i.test(row.description || '')) {
+          throw Error('Put 合约交割资料不支持或与持仓不一致，暂不计算剩余现金');
+        }
+      }
+      if (p.putCall !== 'P' || !['USD', 'HKD'].includes(p.currency)
+        || !q.isInteger() || !multiplier.isInteger() || multiplier.lte(0) || strike.lte(0)
+        || (p.subCategory && p.subCategory !== 'P') || /adjust|non.?standard/i.test(p.description || '')
+        || (p.currency === 'USD' && !new RegExp('^' + p.underlyingSymbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+\\d{6}P\\d{8}$').test(p.symbol))) {
+        throw Error('存在尚未核验交割方式的 Put，暂不计算剩余现金');
+      }
+      // No offsets for long puts, no premium added again, no expiry-by-clock release.
+      putReserve = putReserve.plus(q.abs().times(multiplier).times(strike).times(rate(last, p.currency)));
+    }
+    result.cash = {amount: cash.toFixed(), settled: settled.toFixed(), pendingDebits: pendingDebits.toFixed(), accruedDebits: accruedDebits.toFixed(), equivalents,
+      putReserve: putReserve.toFixed(), remaining: equivalents.reduce((sum, p) => sum.plus(p.amount), cash).minus(putReserve).toFixed(), issue: null};
+  } catch (error) {result.cash.issue = issue(error);}
+  return result;
+}

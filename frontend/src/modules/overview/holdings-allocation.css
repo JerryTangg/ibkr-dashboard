@@ -1,0 +1,44 @@
+.holdings-allocation { border-top: 1px solid #e6eaf2; border-bottom: 1px solid #e6eaf2; padding: 18px 0 20px; margin: 0 0 18px; }
+.holdings-distribution-heading h2 { color: #152039; font-size: 20px; line-height: 1.4; font-weight: 650; letter-spacing: -.3px; }
+.holdings-distribution-heading p { color: #8a98af; font-size: 12px; margin: 3px 0 0; }
+.holdings-distribution-body { display: grid; grid-template-columns: 274px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 4px; }
+.holdings-distribution-figure { min-width: 0; }
+.holdings-distribution-donut { position: relative; width: 176px; height: 176px; margin: 0 auto; }
+.holdings-distribution-center { pointer-events: none; position: absolute; inset: 40px 25px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #445773; }
+.holdings-distribution-center > span { max-width: 112px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 12px; color: #8998b2; }
+.holdings-distribution-center strong { font-size: 36px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; }
+.holdings-distribution-center strong small { margin-left: 5px; font-size: 12px; font-weight: 400; color: #8192ac; }
+.holdings-distribution-center strong.holdings-distribution-active-weight { font-size: 27px; }
+.holdings-allocation .holdings-distribution-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 86px; list-style: none; padding: 0; margin: 0 62px 0 0; }
+.holdings-distribution-legend li { min-width: 0; }
+.holdings-distribution-legend button { display: flex; width: 100%; align-items: center; gap: 12px; border: 0; border-radius: 4px; padding: 6px 0; background: transparent; text-align: left; color: #506384; font-size: 15px; cursor: pointer; }
+.holdings-distribution-legend button:hover, .holdings-distribution-legend button[data-selected] { color: #243958; }
+.holdings-distribution-dot { flex: 0 0 9px; width: 9px; height: 9px; border-radius: 50%; }
+.holdings-distribution-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.holdings-distribution-weight { margin-left: auto; padding-left: 8px; white-space: nowrap; font-size: 16px; font-variant-numeric: tabular-nums; }
+.holdings-distribution-readout { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 7px; min-height: 24px; margin-top: 8px; color: #75839b; font-size: 12px; line-height: 1.6; text-align: center; }
+.holdings-distribution-readout strong { color: #445773; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.holdings-distribution-readout small { color: #75839b; font-size: 11px; font-weight: 400; }
+.holdings-distribution-info { margin-top: 8px; }
+.holdings-distribution-info-button { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: -4px; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: #75839b; cursor: help; }
+.holdings-distribution-info-button:hover, .holdings-distribution-info-button:focus-visible { color: #4c62e5; background: #f0f3ff; }
+.holdings-distribution-info-button:focus-visible { outline: 2px solid #4c62e5; outline-offset: 2px; }
+.holdings-distribution-info-positioner { z-index: 60; }
+.holdings-distribution-info-popup { width: 292px; max-width: calc(100vw - 24px); padding: 11px 14px; border: 1px solid #e0e5ee; border-radius: 7px; background: #fff; box-shadow: 0 4px 16px #20365512; color: #506384; font-size: 12px; line-height: 1.7; }
+.holdings-distribution-info-popup span { display: block; margin-top: 5px; }
+.holdings-distribution-empty { color: #75839b; font-size: 12px; line-height: 1.7; margin-top: 10px; }
+.holdings-distribution-empty { padding: 25px 0; }
+@media (max-width: 1100px) and (min-width: 761px) {
+  .holdings-distribution-body { grid-template-columns: 200px minmax(0, 1fr); gap: 20px; }
+  .holdings-allocation .holdings-distribution-legend { column-gap: 28px; margin-right: 0; }
+  .holdings-distribution-legend button { gap: 8px; font-size: 13px; }
+  .holdings-distribution-weight { font-size: 14px; }
+}
+@media (max-width: 760px) {
+  .holdings-allocation { padding: 20px 0 22px; margin-bottom: 24px; }
+  .holdings-distribution-body { grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+  .holdings-allocation .holdings-distribution-legend { grid-template-columns: 1fr; margin: 0; gap: 0; }
+  .holdings-distribution-legend button { min-height: 40px; padding: 8px 4px; font-size: 14px; }
+  .holdings-distribution-weight { font-size: 16px; }
+  .holdings-distribution-info-button { width: 32px; height: 32px; margin-left: -8px; padding: 8px; }
+}

@@ -1,4 +1,2 @@
-# Install ibapi 1051.1 from the official IBKR TWS API SDK source/pythonclient.
-# It is not fetched from an unverified third-party wrapper or unofficial wheel.
 futu-api==10.11.7108
 protobuf==5.29.5

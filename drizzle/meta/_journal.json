@@ -15,6 +15,13 @@
       "when": 1792339707617,
       "tag": "0001_bright_nicolaos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796515200000,
+      "tag": "0002_access",
+      "breakpoints": false
     }
   ]
 }
