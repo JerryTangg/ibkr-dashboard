@@ -4,6 +4,8 @@ import type {Day, Position, Row, Snapshot} from '../backend/src/accounting';
 import {summarizeOptions as calculateSummary} from '../backend/src/options-summary';
 import {readOptionSource} from '../backend/src/options-source';
 import {sha256} from '../backend/src/accounting';
+import type {PositionAverageCosts} from '../backend/src/position-average-cost';
+import Decimal from 'decimal.js';
 
 const position = (values: Row): Position => ({conid:'1',assetCategory:'OPT',symbol:'AAA 261211P00100000',underlyingSymbol:'AAA',underlyingConid:'stock',currency:'USD',quantity:'-2',multiplier:'100',strike:'100',putCall:'P',subCategory:'P',cost:'-200',value:'-80',unrealized:'120',baseValue:'-80',fxRateToBase:'1',expiry:'20261211',...values});
 function fixture(): Snapshot {
@@ -25,7 +27,15 @@ function fixture(): Snapshot {
   ],options:[],sources:[],events:[],assignments:[]} as unknown as Snapshot;
 }
 const instrumentRows = (): Row[] => fixture().days.at(-1)!.positions.filter(p => p.assetCategory === 'OPT').map(p => ({...p, underlyingCategory: 'STK', settlementPolicyMethod: 'Delivery'}));
-const summarizeOptions = (snapshot: Snapshot, symbols: string[] = [], fx: Row[] = [], instruments = instrumentRows()) => calculateSummary(snapshot, symbols, fx, instruments);
+const averages = (snapshot: Snapshot): PositionAverageCosts => {
+  const last = snapshot.days.at(-1)!;
+  return {asOf:last.date,totalUnrealizedBase:null,issue:null,byConid:Object.fromEntries(last.positions.filter(p=>p.assetCategory==='OPT').map(p=>{
+    const rate=last.rates[p.currency];
+    return [p.conid,{unitPrice:null,costBasis:null,unrealized:p.unrealized,returnPercent:null,
+      baseUnrealized:rate?new Decimal(p.unrealized).times(rate).toFixed():null,issue:null}];
+  }))};
+};
+const summarizeOptions = (snapshot: Snapshot, symbols: string[] = [], fx: Row[] = [], instruments = instrumentRows()) => calculateSummary(snapshot, symbols, fx, instruments, averages(snapshot));
 test('remaining cash includes configured asset and gross put reserve at actual multiplier; settlement fees deducted once',()=>{
   const s=fixture(), before=JSON.stringify(s), r=summarizeOptions(s,['CASHETF','CASHETF']);
   assert.equal(r.cash.issue,null); assert.equal(r.cash.amount,'30997'); assert.equal(r.cash.putReserve,'22000'); assert.equal(r.cash.remaining,'108997');
@@ -33,6 +43,14 @@ test('remaining cash includes configured asset and gross put reserve at actual m
   assert.equal(r.unrealized.amount,'125');
   assert.equal(r.realized.amount,'30'); // FX on recognition date; no transferred premium added.
   assert.deepEqual(r.realized.currencies,[{currency:'HKD',amount:'100'},{currency:'USD',amount:'20'}]);
+});
+test('option holding summary uses backend average-cost P&L and isolates missing values',()=>{
+  const s=fixture(), a=averages(s);
+  a.byConid['1'].unrealized='130';a.byConid['1'].baseUnrealized='130';
+  assert.equal(calculateSummary(s,[],[],instrumentRows(),a).unrealized.amount,'135');
+  a.byConid['1'].unrealized=null;a.byConid['1'].baseUnrealized=null;
+  const missing=calculateSummary(s,[],[],instrumentRows(),a).unrealized;
+  assert.equal(missing.amount,null);assert.ok(missing.issue);
 });
 test('budget retains negative balances and obligations past expiry; long puts and calls do not offset cash reserve',()=>{
   const s=fixture(), last=s.days.at(-1)!;

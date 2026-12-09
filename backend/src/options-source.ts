@@ -1,9 +1,8 @@
-import {XMLParser} from 'fast-xml-parser';
 import {parseSource, type Row} from './accounting';
 
 // Existing snapshots omit SecuritiesInfo and FX executions. Read these only
 // from the original, hash-verified reports; never modify the published ledger.
-export async function readOptionSource(bytes: Uint8Array, name: string, expectedHash: string, asOf: string) {
+export async function readOptionSource(bytes: Uint8Array, name: string, expectedHash: string, asOf: string, openingDate?: string) {
   const parsed = await parseSource(bytes, name);
   if (parsed.hash !== expectedHash) throw Error('期权原始报表校验失败');
   const trades: Row[] = [], instruments: Row[] = [];
@@ -13,16 +12,14 @@ export async function readOptionSource(bytes: Uint8Array, name: string, expected
       if (trade.assetCategory === 'CASH') trades.push(trade);
     }
   }
-  const parser = new XMLParser({ignoreAttributes: false, attributeNamePrefix: '', parseAttributeValue: false, parseTagValue: false});
   const fields = 'conid assetCategory subCategory symbol description currency underlyingConid underlyingSymbol multiplier strike expiry putCall underlyingCategory settlementPolicyMethod'.split(' ');
-  for (const match of new TextDecoder().decode(bytes).matchAll(/<FlexStatement\s[\s\S]*?<\/FlexStatement>/g)) {
-    // Parse only the required day again for its instrument table.
-    if (!new RegExp(`\\btoDate=["']${asOf}["']`).test(match[0].slice(0, match[0].indexOf('>')))) continue;
-    const node = parser.parse(match[0]).FlexStatement;
-    const raw = node.SecuritiesInfo?.SecurityInfo;
-    for (const row of raw ? Array.isArray(raw) ? raw : [raw] : []) {
-      if (row.assetCategory === 'OPT') instruments.push(Object.fromEntries(fields.map(field => [field, row[field] || ''])));
+  for (const statement of parsed.statements.filter(s => s.date === asOf)) {
+    for (const row of statement.instruments || []) {
+      instruments.push(Object.fromEntries(fields.map(field => [field, row[field] || ''])));
     }
   }
-  return {trades, instruments};
+  const first = parsed.statements.find(statement => statement.date === openingDate);
+  const value = (first?.node.ChangeInNAV as Row | undefined)?.startingValue;
+  const openingNav = typeof value === 'string' && value !== '' ? value : null;
+  return {trades, instruments, openingNav};
 }

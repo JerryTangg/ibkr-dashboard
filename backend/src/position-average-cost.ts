@@ -4,26 +4,46 @@ import type {Snapshot} from './accounting';
 const Decimal = DecimalJs.clone({precision: 40, rounding: DecimalJs.ROUND_HALF_EVEN});
 
 type CostState = {quantity: DecimalJs; cost: DecimalJs};
-export type PositionAverageCost = {unitPrice: string | null; issue: string | null};
-export type PositionAverageCosts = {asOf: string; byConid: Record<string, PositionAverageCost>};
+export type PositionAverageCost = {
+  unitPrice: string | null;
+  costBasis: string | null;
+  unrealized: string | null;
+  returnPercent: string | null;
+  baseUnrealized: string | null;
+  issue: string | null;
+};
+export type PositionAverageCosts = {
+  asOf: string;
+  byConid: Record<string, PositionAverageCost>;
+  totalUnrealizedBase: string | null;
+  issue: string | null;
+};
 
 function number(value: string | undefined, optional = false) {
   if (value === undefined || value === '') {
     if (optional) return new Decimal(0);
-    throw Error('成交成本字段缺失');
+    throw Error('平均成本所需字段缺失');
   }
   const result = new Decimal(value);
-  if (!result.isFinite()) throw Error('成交成本字段无效');
+  if (!result.isFinite()) throw Error('平均成本所需字段无效');
   return result;
 }
 
-// Execution-weighted holding price, matching the observed IBKR position
-// callback in the checked sample. Assignment premium is excluded here; the
-// verified FIFO cost and P&L in the account snapshot retain that adjustment.
+const unavailable = (issue: string): PositionAverageCost =>
+  ({unitPrice: null, costBasis: null, unrealized: null, returnPercent: null, baseUnrealized: null, issue});
+
+// Execution-weighted cost of the current position. Assignment premium
+// adjustments belong to the separately verified FIFO tax-lot ledger; do not
+// mix them into this average or historical realized P&L.
 export function positionAverageCosts(snapshot: Pick<Snapshot, 'status' | 'days' | 'trades'>): PositionAverageCosts {
   const latest = snapshot.days.at(-1);
-  const result: PositionAverageCosts = {asOf: latest?.date || '', byConid: Object.create(null)};
-  if (!latest || snapshot.status !== 'passed') return result;
+  const result: PositionAverageCosts = {
+    asOf: latest?.date || '', byConid: Object.create(null), totalUnrealizedBase: null, issue: null,
+  };
+  if (!latest || snapshot.status !== 'passed') {
+    result.issue = '缺少已核验的账户快照';
+    return result;
+  }
 
   const states = new Map<string, CostState>(), invalid = new Set<string>();
   for (const trade of snapshot.trades) {
@@ -51,15 +71,28 @@ export function positionAverageCosts(snapshot: Pick<Snapshot, 'status' | 'days' 
     }
   }
 
+  let total = new Decimal(0), complete = true;
   for (const position of latest.positions) {
     try {
       if (invalid.has(position.conid)) throw Error('成交成本字段无效');
       const state = states.get(position.conid), quantity = number(position.quantity), multiplier = number(position.multiplier);
       if (!state || quantity.isZero() || multiplier.lte(0) || !state.quantity.eq(quantity)) throw Error('成交数量与持仓不一致');
-      result.byConid[position.conid] = {unitPrice: state.cost.div(quantity).div(multiplier).toFixed(), issue: null};
+      const value = number(position.value), fx = number(position.fxRateToBase);
+      if (fx.lte(0)) throw Error('持仓汇率无效');
+      const unrealized = value.minus(state.cost), baseUnrealized = unrealized.times(fx);
+      result.byConid[position.conid] = {
+        unitPrice: state.cost.div(quantity).div(multiplier).toFixed(), costBasis: state.cost.toFixed(),
+        unrealized: unrealized.toFixed(),
+        returnPercent: state.cost.isZero() ? null : unrealized.div(state.cost.abs()).times(100).toFixed(),
+        baseUnrealized: baseUnrealized.toFixed(), issue: null,
+      };
+      total = total.plus(baseUnrealized);
     } catch (error) {
-      result.byConid[position.conid] = {unitPrice: null, issue: error instanceof Error ? error.message : '持仓均价暂不可用'};
+      complete = false;
+      result.byConid[position.conid] = unavailable(error instanceof Error ? error.message : '持仓均价暂不可用');
     }
   }
+  result.totalUnrealizedBase = complete ? total.toFixed() : null;
+  if (!complete) result.issue = '部分持仓平均成本缺少可核验的成交或汇率，合计暂不可用';
   return result;
 }

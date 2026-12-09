@@ -16,7 +16,7 @@ test('Workers access and service protocol (isolated D1/R2, synthetic credentials
   const worker = new Miniflare(options);
   t.after(async () => {await worker.dispose(); await rm(folder, {recursive: true, force: true});});
   let db = await worker.getD1Database('DB');
-  for (const file of ['0000_confused_lady_deathstrike', '0001_bright_nicolaos', '0002_access']) {
+  for (const file of ['0000_confused_lady_deathstrike', '0001_bright_nicolaos', '0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views']) {
     const sql = (await readFile(`drizzle/${file}.sql`, 'utf8')).replace(/--> statement-breakpoint/g, '');
     await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
   }

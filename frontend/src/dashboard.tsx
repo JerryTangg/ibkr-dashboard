@@ -3,27 +3,33 @@ import {Button, ActionLink} from './modules/shared/controls';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {AlertCircle, ArrowRight, CheckCheck, FileText, LockKeyhole, LogOut, Menu, RefreshCw, Upload, UserRound, X} from 'lucide-react';
 import type {Row} from '@backend/accounting';
-import {type Data, type Status, type Tab, date, tabs} from '@/modules/shared/ui';
+import {type Tab, date, tabs} from '@/modules/shared/ui';
 import {useRouter} from '@/navigation';
 import {Overview} from '@/modules/overview/page-view';
 import {Positions} from '@/modules/positions/page-view';
 import {Options} from '@/modules/options/page-view';
 import {CashTransactions} from '@/modules/cash/page-view';
+import {WatchlistWorkspace} from '@/modules/watchlist/workspace';
+import {Reports} from '@/modules/reports/page-view';
 import {DataPage} from '@/modules/data/page-view';
 import {Detail} from '@/modules/shared/position-detail';
 import {useMarket} from '@/modules/shared/market-panel';
 import {beijingDate} from '@/modules/shared/time';
 import {apiFetch} from './modules/access/transport';
+import {AccountUpdateStatus} from './modules/data/account-update-status';
+import {createPageReader, type PageResult, type PageName} from './modules/data/page-reader';
+import type {OverviewData,PositionsData,OptionsData} from '@backend/ledger-view-types';
 
-const menuLabels: Record<Tab, string> = {overview: '总览', positions: '持仓', options: '期权', data: '数据', 'cash-transactions': '资金流水'};
-const pageLabels: Record<Tab, string> = {overview: '账户总览', positions: '我的持仓', options: '期权', data: '数据与连接', 'cash-transactions': '资金流水'};
+const menuLabels: Record<Tab, string> = {overview: '总览', watchlist: '自选', positions: '持仓', options: '期权', reports: '报表', data: '数据', 'cash-transactions': '资金流水'};
+const pageLabels: Record<Tab, string> = {overview: '账户总览', watchlist: '自选', positions: '我的持仓', options: '期权', reports: '报表', data: '数据与连接', 'cash-transactions': '资金流水'};
 
-export default function Dashboard({displayName, initialTab = 'overview', section = '', cashOrigin = 'positions'}: {displayName: string; initialTab?: Tab; section?: string; cashOrigin?: 'overview' | 'positions'}) {
+export default function Dashboard({displayName, initialTab = 'overview', section = '', cashOrigin = 'positions', researchId}: {displayName: string; initialTab?: Tab; section?: string; cashOrigin?: 'overview' | 'positions'; researchId?:string}) {
   const router = useRouter();
   const tab = initialTab;
   const activeTab = tab === 'cash-transactions' ? cashOrigin : tab;
-  const [data, setData] = useState<Data | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
+  const page:PageName = tab==='cash-transactions'?'data':tab==='watchlist'||tab==='reports'?null:tab;
+  const [result, setResult] = useState<PageResult>({page:null,data:null});
+  const data = result.page===page ? result.data : null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -34,31 +40,24 @@ export default function Dashboard({displayName, initialTab = 'overview', section
   const uploadRef = useRef<HTMLInputElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
-  const market = useMarket(data?.snapshotId);
+  const ledgerReader = useRef<ReturnType<typeof createPageReader> | null>(null);
+  const displayedSnapshot = useRef<string | null>(null);
+  const needsLedger = tab !== 'watchlist' && tab !== 'reports';
+  const market = useMarket(['positions','options','data'].includes(tab) ? data?.snapshotId : undefined);
   const closeDetail = useCallback(() => setDetail(null), []);
 
-  const refresh = useCallback(async () => {
-    try {
-      const signal = AbortSignal.timeout(15000);
-      const [response, statusResponse] = await Promise.all([
-        apiFetch('/api/v1/data', {cache: 'no-store', signal}),
-        apiFetch('/api/v1/status', {cache: 'no-store', signal}),
-      ]);
-      if (!response.ok) throw Error(response.status === 401 ? '会话已过期，请重新登录' : '数据暂时无法读取，请重试');
-      setData(await response.json());
-      if (statusResponse.ok) setStatus(await statusResponse.json());
-      setError('');
-    } catch (e) {
-      setError((e as Error).name === 'TimeoutError' ? '读取超时，请检查本地服务后重试' : (e as Error).message);
-    } finally {setLoading(false);}
-  }, []);
-
-  useEffect(() => {void refresh();}, [refresh]);
+  const refresh = useCallback(async () => {await ledgerReader.current?.refresh();}, []);
   useEffect(() => {
-    if (!status?.jobs.some(job => job.status === 'queued' || job.status === 'running')) return;
-    const timer = setInterval(() => {void refresh();}, 3000);
-    return () => clearInterval(timer);
-  }, [status, refresh]);
+    const reader=createPageReader(next=>{
+      const snapshotId=next.data?.snapshotId ?? null;
+      if (displayedSnapshot.current!==snapshotId) setDetail(null);
+      displayedSnapshot.current=snapshotId;
+      setResult(next);
+    },message=>{setError(message);setLoading(false);});
+    ledgerReader.current=reader;
+    return ()=>{reader.stop();ledgerReader.current=null;};
+  }, []);
+  useEffect(()=>{setLoading(true);setError('');setDetail(null);void ledgerReader.current?.setPage(page);},[page,tab]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
@@ -71,7 +70,7 @@ export default function Dashboard({displayName, initialTab = 'overview', section
   useEffect(() => {
     document.title = 'fomo · ' + pageLabels[tab];
     if (section && !loading) requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({block: 'start'}));
-  }, [tab, section, loading]);
+  }, [tab, section, loading, researchId]);
   useEffect(() => {
     if (!mobile) return;
     const previousOverflow = document.body.style.overflow;
@@ -126,8 +125,7 @@ export default function Dashboard({displayName, initialTab = 'overview', section
     finally {setUploading(false); if (uploadRef.current) uploadRef.current.value = '';}
   }
 
-  const latest = data?.days.at(-1);
-  return <div className={'app-shell fomo-shell page-' + tab}>
+  return <div className={'app-shell fomo-shell page-' + tab + (researchId?' page-stock-research':'')}>
     <a href="#main-content" className="skip-link">跳至主要内容</a>
     <aside ref={sidebarRef} className={'sidebar ' + (mobile ? 'mobile-open' : '')} aria-label="应用导航">
       <div className="brand-row"><a className="brand" href="/" aria-label="fomo 首页"><img src="/brand/fomo.png" alt="" width={64} height={64}/><span>fomo</span></a>
@@ -150,25 +148,28 @@ export default function Dashboard({displayName, initialTab = 'overview', section
         <div className="topbar-right"><time className="beijing-date" dateTime={beijingDate(now).replaceAll('.', '-')}>{beijingDate(now)}<span> · 北京时间</span></time></div>
       </header>
       <main id="main-content" tabIndex={-1}>
-        {error && <div className="alert error" role="alert"><AlertCircle size={19}/><span>{error}</span>
+        <AccountUpdateStatus refresh={refresh} onDetails={() => navigate('data', 'report-connection')}/>
+        {error && needsLedger && <div className="alert error" role="alert"><AlertCircle size={19}/><span>{error}</span>
           {error.includes('会话') && <ActionLink href={'/signin-with-chatgpt?return_to=' + encodeURIComponent(window.location.pathname)} target="_top">登录 ChatGPT</ActionLink>}
           <Button variant="secondary" onClick={() => void refresh()}>重新读取</Button>
         </div>}
         {notice && <div className="alert success" role="status"><CheckCheck size={18}/>{notice}</div>}
         <input ref={uploadRef} type="file" multiple accept=".xml,application/xml,text/xml" onChange={event => void upload(event.target.files)} hidden/>
-        {loading ? <div className="loading" role="status"><RefreshCw className="spin"/>正在读取你的投资数据…</div>
+        {tab === 'watchlist' ? <WatchlistWorkspace researchId={researchId}/>
+          : tab === 'reports' ? <Reports onSettings={() => navigate('data', 'report-connection')}/>
+          : loading ? <div className="loading" role="status"><RefreshCw className="spin"/>正在读取你的投资数据…</div>
           : tab === 'data' ? <DataPage data={data} refresh={refresh} market={market} section={section} onImport={() => uploadRef.current?.click()} uploading={uploading}/>
-          : !data || !latest ? <>
+          : !data ? <>
             {!error && <section className="panel empty-start"><FileText size={42}/><h2>添加你的第一份报表</h2><p>导入 IBKR Activity Flex XML，核验完成后查看账户表现与持仓盈亏。</p><Button variant="primary" disabled={uploading} onClick={() => uploadRef.current?.click()}><Upload size={17}/>选择 XML 报表</Button></section>}
           </> : <>
-            {tab === 'overview' && <Overview data={data} latest={latest} onTab={navigate} onDetail={setDetail}/>}
-            {tab === 'positions' && <Positions data={data} market={market} onDetail={setDetail} onCashActivity={() => navigateCash('positions')}/>}
-            {tab === 'cash-transactions' && <CashTransactions data={data} origin={cashOrigin} onBack={() => navigate(cashOrigin, cashOrigin === 'positions' ? 'cash' : undefined)}/>}
-            {tab === 'options' && <Options data={data} market={market} onDetail={setDetail}/>}
-            {tab !== 'positions' && tab !== 'options' && tab !== 'overview' && tab !== 'cash-transactions' && <footer><span>账户数据截至 {date(latest.date)} · 日终账本</span></footer>}
+            {tab === 'overview' && <Overview data={data as OverviewData} latest={(data as OverviewData).latest} onTab={navigate} onDetail={setDetail}/>}
+            {tab === 'positions' && <Positions data={data as PositionsData} market={market} onDetail={setDetail} onCashActivity={() => navigateCash('positions')}/>}
+            {tab === 'cash-transactions' && <CashTransactions snapshotId={data.snapshotId} reader={ledgerReader.current!} onChanged={refresh} origin={cashOrigin} onBack={() => navigate(cashOrigin, cashOrigin === 'positions' ? 'cash' : undefined)}/>}
+            {tab === 'options' && <Options data={data as OptionsData} market={market} onDetail={setDetail}/>}
+            {tab !== 'positions' && tab !== 'options' && tab !== 'overview' && tab !== 'cash-transactions' && <footer><span>账户数据截至 {date(data.asOf)} · 日终账本</span></footer>}
           </>}
       </main>
     </div>
-    {detail && data && <Detail row={detail} data={data} close={closeDetail} hideAsOf={tab === 'options'}/>}
+    {detail && data && <Detail row={detail} snapshotId={data.snapshotId} reader={ledgerReader.current!} onChanged={refresh} close={closeDetail} hideAsOf={tab === 'options'}/>}
   </div>;
 }

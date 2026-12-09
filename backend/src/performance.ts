@@ -1,5 +1,5 @@
 import DecimalJs from 'decimal.js';
-import type {Snapshot} from './accounting';
+import type {Snapshot, Day} from './accounting';
 import {calendarDay} from './performance-dates';
 
 const Decimal = DecimalJs.clone({precision: 40, rounding: DecimalJs.ROUND_HALF_EVEN});
@@ -23,7 +23,7 @@ function amount(value: string | null | undefined) {
 // Each point is a cumulative, non-annualized period return from the first
 // statement's opening boundary. A selected interval supplies its actual prior
 // valuation date (which can precede a weekend), not an invented previous day.
-export function summarizePerformance(snapshot: Pick<Snapshot, 'status' | 'days'>, openingNav: string | null, openingDate?: string): PerformanceSummary {
+export function summarizePerformance(snapshot: {status: Snapshot['status']; days: Pick<Day,'date'|'nav'|'netFlow'>[]}, openingNav: string | null, openingDate?: string): PerformanceSummary {
   const result: PerformanceSummary = {currency: 'USD', method: 'modified-dietz', cashFlowTiming: 'end-of-day',
     inception: snapshot.days[0]?.date || '', periodProfit: null, points: [], issue: null};
   try {

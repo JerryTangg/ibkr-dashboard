@@ -49,8 +49,8 @@ export function OptionsMetrics({summary}: {summary: OptionsSummary | undefined})
         <p className="options-popover-note">现金担保规划，不含保证金购买力</p>
       </>}
     </Metric>
-    <Metric name="持仓盈亏" value={summary?.unrealized.amount ?? null} earnings active={active} onActive={setActive}><Earnings data={summary?.unrealized}/></Metric>
-    <Metric name="累计已实现" value={summary?.realized.amount ?? null} earnings active={active} onActive={setActive}><Earnings data={summary?.realized}/><p className="options-popover-note">已扣成交费用 · 按收益确认日汇率折算</p></Metric>
+    <Metric name="持仓盈亏" value={summary?.unrealized.amount ?? null} earnings active={active} onActive={setActive}><Earnings data={summary?.unrealized}/><p className="options-popover-note">当前持仓按平均成本计算 · 截至报表日</p></Metric>
+    <Metric name="累计已实现" value={summary?.realized.amount ?? null} earnings active={active} onActive={setActive}><Earnings data={summary?.realized}/><p className="options-popover-note">历史已实现按交易报表计算 · 按收益确认日汇率折算</p></Metric>
     <span className="options-base-currency">折合 USD</span>
   </section>;
 }

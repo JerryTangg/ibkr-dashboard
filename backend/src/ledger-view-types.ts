@@ -1,0 +1,13 @@
+import type {Day, Row, Snapshot} from './accounting';
+import type {PositionAverageCosts} from './position-average-cost';
+import type {PerformanceSummary} from './performance';
+import type {AllocationSummary} from './overview-allocation';
+import type {OptionsSummary} from './options-summary';
+export type ViewHeader = {snapshotId:string; asOf:string};
+export type OverviewData = ViewHeader & {latest:Day; averageCosts:PositionAverageCosts; allocation:AllocationSummary; performance:Pick<PerformanceSummary,'periodProfit'|'points'>};
+export type PositionsData = ViewHeader & {latest:Day; averageCosts:PositionAverageCosts};
+export type OptionsData = PositionsData & {options:Row[]; events:Row[]; optionsSummary:OptionsSummary; configurationKey:string};
+export type CashData = ViewHeader & {latest:Day; rows:Row[]; total:number; page:number; currencies:string[]; types:string[]};
+export type DetailData = PositionsData & {trades:Row[]; option:Row|null; assignments:Row[]};
+export type LedgerPage = OverviewData | PositionsData | OptionsData;
+export type PerformanceLedger = {status:Snapshot['status']; days:Pick<Day,'date'|'nav'|'dailyTwr'|'netFlow'>[]; opening:string|null};

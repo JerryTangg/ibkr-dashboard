@@ -1,0 +1,92 @@
+.financial-workspace {min-width:0;font-variant-numeric:tabular-nums}
+.financial-toolbar,.financial-period-controls,.financial-statement-nav {display:flex;align-items:center}
+.financial-toolbar {justify-content:space-between;gap:12px 24px;flex-wrap:wrap;padding:0 0 15px;border-bottom:1px solid var(--line);margin-bottom:25px}
+.financial-period-controls {gap:14px}
+.financial-statement-nav {gap:6px}
+.financial-statement-nav button,.indicator-groups button,.indicator-history button,.indicator-list button,.indicator-back {
+  appearance:none;background:transparent;border:0;color:#4e5d73;font:inherit;cursor:pointer;
+}
+.financial-workspace button:focus-visible,.indicator-method summary:focus-visible {outline:2px solid #4155c5;outline-offset:2px}
+.financial-statement-nav button {padding:9px 12px;min-height:36px;font-size:14px;border-radius:5px}
+.financial-statement-nav button[aria-pressed=true],.indicator-groups button[aria-pressed=true] {color:#394cba;background:#eff1fb;font-weight:600}
+.indicator-workspace {display:grid;grid-template-columns:100px minmax(310px,.92fr) minmax(320px,1.12fr);align-items:stretch;gap:0}
+.indicator-groups {padding:3px 12px 0 0;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
+.indicator-groups button {text-align:left;border-radius:4px;min-height:38px;padding:8px 9px;white-space:nowrap;font-size:14px}
+.indicator-list {min-width:0;padding:0 20px 0 12px}
+.indicator-list table {border-collapse:collapse;width:100%;font-size:14px}
+.indicator-list th,.indicator-list td {text-align:right;padding:12px 6px;font-weight:400;white-space:nowrap}
+.indicator-list thead th {font-size:12px;color:#64728a;border-bottom:1px solid var(--line);padding-top:10px}
+.indicator-list th:first-child {text-align:left}
+.indicator-list thead small {display:block;font-size:11px}
+.indicator-list tbody th,.indicator-list tbody td {border-bottom:1px solid #e9ecf3}
+.indicator-list tbody th {padding:0;white-space:normal;width:43%}
+.indicator-list button {display:block;width:100%;text-align:left;min-height:48px;padding:8px 7px;font-size:14px;color:#29364a}
+.indicator-list tbody tr {cursor:pointer}
+.indicator-list tbody tr:hover {background:#f6f7fb}
+.indicator-list tbody tr.is-chosen {background:#f0f2fc}
+.indicator-list tr.is-chosen button {color:#3448b5;box-shadow:inset 2px 0 0 #4b5dc5;font-weight:600}
+.indicator-up {color:#08745a}.indicator-down {color:#a53a43}.indicator-missing {color:#737e90}
+.indicator-detail {min-width:0;padding:4px 0 6px 25px;border-left:1px solid var(--line);scroll-margin-top:10px}
+.indicator-detail:focus {outline:none}
+.indicator-detail h2 {font-size:18px;color:#1d2940;font-weight:650}
+.indicator-detail .indicator-period {font-size:12px;color:#65748a;margin:6px 0 12px}
+.indicator-reading {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.indicator-reading strong {font-size:25px;line-height:1.2;color:#202c43;font-weight:650}
+.indicator-reading>span {font-size:12px;color:#68758b;margin-left:4px}
+.indicator-reading small {color:#65748a;font-size:12px}
+.indicator-trend {margin:13px 0 10px}
+.indicator-plot {width:100%;height:214px;min-width:0;cursor:pointer}
+.indicator-history {position:relative;min-height:30px;margin:1px 35px 0 77px}
+.indicator-history button {position:absolute;top:0;transform:translateX(-50%);font-size:12px;padding:3px 5px;min-height:29px;white-space:nowrap;border-radius:4px}
+.indicator-year-short {display:none}
+.indicator-history button[aria-pressed=true] {color:#3c4cb2;background:#f0f2fc;font-weight:600}
+.indicator-no-chart {padding:28px 0;color:#65748a;font-size:13px}
+.indicator-method {padding:10px 0 0;border-top:1px solid var(--line);color:#526179;font-size:12px;line-height:1.65}
+.indicator-method summary {display:flex;align-items:baseline;gap:8px;list-style:none;cursor:pointer;color:#344159}
+.indicator-method summary::-webkit-details-marker {display:none}
+.indicator-method summary>span {color:#66738a;white-space:nowrap}
+.indicator-method summary svg {margin-left:auto;align-self:center;flex-shrink:0}
+.indicator-method[open] summary svg {transform:rotate(180deg)}
+.indicator-method>p {margin:10px 0 3px;color:#65748a}
+.indicator-method dl {margin:0}
+.indicator-method dl div {display:flex;justify-content:space-between;gap:10px;padding:4px 0}
+.indicator-method dd {margin:0;color:#25344d}
+.indicator-back {display:none}
+.financial-workspace .is-compact {display:flex;align-items:center;flex-wrap:wrap;gap:5px 23px;margin:24px 0 8px;padding:12px 0}
+.financial-workspace .is-compact .research-source-heading {display:contents}
+.financial-workspace .is-compact .research-report-links {margin:0}
+.financial-workspace .is-compact .research-source-heading>.ui-button {order:1;margin-left:auto}
+.financial-workspace .is-compact>.research-note {flex-basis:100%;font-size:12px}
+.financial-workspace .research-chart-title {padding-right:0}
+@media(max-width:1100px) {
+  .indicator-workspace {grid-template-columns:minmax(265px,.92fr) minmax(280px,1.1fr)}
+  .indicator-groups {grid-column:1/-1;flex-direction:row;gap:4px;border:0;padding:0 0 12px}
+  .indicator-list {padding-left:0;padding-right:15px}
+  .indicator-detail {padding-left:18px}
+}
+@media(max-width:760px) {
+  .financial-toolbar {display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:10px;margin-bottom:13px;padding-bottom:12px}
+  .financial-statement-nav {justify-content:space-between;gap:0}
+  .financial-statement-nav button {font-size:13px;padding:7px;min-height:38px;white-space:nowrap}
+  .financial-period-controls {justify-content:space-between;gap:8px}
+  .financial-period-controls .research-select {font-size:12px}
+  .indicator-workspace {display:block}
+  .indicator-groups {justify-content:space-between;gap:0;padding:0 0 8px}
+  .indicator-groups button {font-size:13px;min-height:38px;padding:7px 8px}
+  .indicator-list {padding:0}
+  .indicator-list button {min-height:43px}
+  .indicator-list td {padding:8px 5px}
+  .indicator-detail {position:relative;margin-top:18px;padding:15px 0 0;border:0;border-top:1px solid var(--line)}
+  .indicator-detail h2 {padding-right:64px;font-size:16px}
+  .indicator-detail .indicator-period {margin:5px 0 9px}
+  .indicator-reading strong {font-size:22px}
+  .indicator-back {display:flex;align-items:center;gap:2px;position:absolute;top:10px;right:0;min-height:34px;font-size:12px;color:#4354b3}
+  .indicator-plot {height:144px}
+  .indicator-history {min-height:32px}
+  .indicator-history button {padding:3px;font-size:11px;min-height:32px}
+  .indicator-year-full {display:none}
+  .indicator-year-short {display:inline}
+  .indicator-method {padding-top:8px}
+  .financial-workspace .is-compact {margin-top:16px;gap:4px 12px}
+  .financial-workspace .is-compact .research-source-heading>.ui-button {margin-left:0}
+}

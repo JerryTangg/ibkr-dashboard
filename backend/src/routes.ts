@@ -1,6 +1,7 @@
+import {activeViewHead,pageView,performanceView,ViewError,optionsConfigurationKey} from './ledger-views';
 import { env, waitUntil } from 'cloudflare:workers';
 import { authorize, json, noStore } from './security';
-import { bindings, currentSnapshot, createJob, runJob, writeAudit } from './store';
+import { bindings, currentSnapshot, createJob, runJob, writeAudit, kickImports } from './store';
 import { sha256, AccountingError } from './accounting';
 import {connectionStatus,saveConnection,disconnect,startSync,kickSync} from './sync';
 import {marketManifest,ingestMarket,marketView} from './market-store';
@@ -12,6 +13,15 @@ import {benchmarkPlan, ingestBenchmarks, readBenchmarks} from './benchmark-store
 import {comparePerformance, PERIODS, type PerformancePeriod} from './performance-comparison';
 import {AccessError, accessFailure, handleAccess, requireAccess, requireCsrf, sessionState} from './access';
 import {requireService} from './service-access';
+import {handleDailyService} from './daily-service';
+import {advanceDailySync} from './daily-sync';
+import {startReport, reportsList, getReport, reportView} from './reports-store';
+import {reportRows, validateReportRange} from './reports';
+import {addStock, collectionPlan, editStocks, watchView} from './watchlist/store';
+import {searchInstruments} from './watchlist/catalog';
+import {ingestWatchQuotes} from './watchlist/quotes';
+import {readResearch, readMaterials} from './research/service';
+import {reportThroughDate} from './report-date';
 
 async function readLimited(request:Request,limit:number):Promise<Uint8Array> {
   if(Number(request.headers.get('content-length')||0)>limit) throw new AccountingError('FILE_TOO_LARGE','文件超过 20 MB 上限');
@@ -37,10 +47,13 @@ async function upload(request:Request,actor:string) {
 async function handle(request:Request) {
   const url=new URL(request.url),path=url.pathname.replace(/^\/api\/v1\//,''),method=request.method;
   const actor=authorize(request);
+  if(path.startsWith('daily/service/'))return handleDailyService(request,path.slice('daily/service/'.length));
   // Private Sites dispatch remains required in production; each machine also
   // needs an application credential restricted to its exact service purpose.
   if(path.startsWith('market/service/')){
     await requireService(request,env,'market');
+    if(path==='market/service/watchlist'&&method==='GET')return json(await collectionPlan());
+    if(path==='market/service/watchlist'&&method==='POST')return json(await ingestWatchQuotes(await collectionPlan(),JSON.parse(new TextDecoder().decode(await readLimited(request,128*1024)))));
     if(path==='market/service/health'&&method==='GET')return json({authorized:true});
     if(path==='market/service/manifest'&&method==='GET')return json(await marketManifest());
     if(path==='market/service/quotes'&&method==='POST')return json(await ingestMarket(JSON.parse(new TextDecoder().decode(await readLimited(request,256*1024)))));
@@ -70,9 +83,44 @@ async function handle(request:Request) {
   const session=await requireAccess(request,env,actor);
   if(!['GET','HEAD'].includes(method))requireCsrf(request,session,env);
   const {db,bucket}=bindings();
+  if(path==='instruments/search'&&method==='GET')return json(searchInstruments(url.searchParams.get('q') || ''));
+  const researchRoute=/^research\/([^/]+)(\/materials)?$/.exec(path);
+  if(researchRoute&&method==='GET'){
+    let id:string;
+    try {id=decodeURIComponent(researchRoute[1]);} catch {return json({error:'INVALID_LISTING',message:'证券代码无效'},400);}
+    return json(researchRoute[2] ? await readMaterials(id,url.searchParams.get('period')||'') : await readResearch(id));
+  }
+  if(path==='watchlist'&&method==='GET')return json(await watchView(actor));
+  if(path==='watchlist'&&method==='PATCH')return json(await editStocks(actor,JSON.parse(new TextDecoder().decode(await readLimited(request,256*1024)))));
+  const addListing=/^watchlist\/items\/([^/]+)$/.exec(path);
+  if(addListing&&method==='PUT')return json(await addStock(actor,decodeURIComponent(addListing[1])));
+  if(path==='reports'&&method==='GET')return json(await reportsList(Number(url.searchParams.get('page')||1)));
+  if(path==='reports'&&method==='POST') {
+    const body=JSON.parse(new TextDecoder().decode(await readLimited(request,2048)));
+    if(!body || typeof body!=='object' || Array.isArray(body) || Object.keys(body).some(k=>!['from','to','refresh'].includes(k)) || ('refresh' in body && typeof body.refresh!=='boolean'))return json({error:'INVALID_INPUT'},400);
+    return json(await startReport(validateReportRange(body,reportThroughDate()),actor,body.refresh===true,request.headers.get('idempotency-key')||undefined),202);
+  }
+  const reportRoute=path.match(/^reports\/([a-f0-9-]{36})(?:\/(rows)(?:\/(r\d+))?)?$/);
+  if(reportRoute&&method==='GET') {
+    if(!reportRoute[2])return json(await reportView(reportRoute[1]));
+    const {report}=await getReport(reportRoute[1]);
+    if(!report)return json({error:'REPORT_NOT_READY',message:'报表尚未整理完成'},409);
+    if(reportRoute[3]) {
+      const row=report.rows.find(r=>r.id===reportRoute[3]);
+      return row?json(row):json({error:'RECORD_NOT_FOUND'},404);
+    }
+    return json(reportRows(report,url.searchParams));
+  }
   if(path==='performance'&&method==='GET') {
     const period=url.searchParams.get('period')||'all',method=url.searchParams.get('method')||'twr';
     if(!PERIODS.includes(period as PerformancePeriod)||!['twr','mwr'].includes(method))return json({error:'INVALID_PERFORMANCE_RANGE'},400);
+    const head=await activeViewHead(url.searchParams.get('snapshot'));
+    if(!head) return json(null);
+    if(head.view_key) {
+      const compact=await performanceView(head,method==='mwr');
+      const benchmarks=method==='twr'?await readBenchmarks():{series:{},issues:{}};
+      return json(comparePerformance({id:head.id,data:compact},compact.opening,period as PerformancePeriod,method as 'twr'|'mwr',benchmarks));
+    }
     const current=await currentSnapshot();if(!current)return json(null);
     if(url.searchParams.has('snapshot')&&url.searchParams.get('snapshot')!==current.id)return json({error:'SNAPSHOT_CHANGED',message:'账户数据已更新，请刷新页面'},409);
     const [opening,benchmarks]=await Promise.all([verifiedOpeningNav(current),method==='twr'?readBenchmarks():Promise.resolve({series:{},issues:{}})]);
@@ -83,13 +131,34 @@ async function handle(request:Request) {
   if(path==='connection'&&method==='POST')return json(await saveConnection(JSON.parse(new TextDecoder().decode(await readLimited(request,4096))),actor));
   if(path==='connection/disconnect'&&method==='POST'){await disconnect(actor);return json({configured:false});}
   if(path==='sync'&&method==='POST')return json(await startSync(actor),202);
+  if(path==='sync/daily'&&method==='POST') {
+    const input=JSON.parse(new TextDecoder().decode(await readLimited(request,1024)));
+    if(url.search || !input || typeof input!=='object' || Array.isArray(input) || Object.keys(input).length)return json({error:'INVALID_INPUT'},400);
+    return json(await advanceDailySync(actor));
+  }
   if(path==='data' && method==='GET') {
+    if(url.searchParams.has('view')) {
+      const head=await activeViewHead(url.searchParams.get('snapshot'));
+      if(!['overview','positions','options','cash','detail'].includes(url.searchParams.get('view')||'')) throw new ViewError('INVALID_VIEW',400,'页面类型无效');
+      if(!url.searchParams.get('snapshot')) throw new ViewError('SNAPSHOT_REQUIRED',400,'缺少快照标识');
+      const body=head?await pageView(head,url.searchParams):null;
+      if(head) await activeViewHead(head.id);
+      return json(body);
+    }
     const current=await currentSnapshot();
     if (!current) return json(null);
-    const [options, performance] = await Promise.all([optionsSummary(current), performanceSummary(current)]);
-    return json({snapshotId:current.id,...current.data,optionsSummary:options,performance,allocation:summarizeAllocation(current.data),positionAverageCosts:positionAverageCosts(current.data)});
+    const averageCosts = positionAverageCosts(current.data);
+    const [options, performance] = await Promise.all([optionsSummary(current, averageCosts), performanceSummary(current)]);
+    return json({snapshotId:current.id,...current.data,averageCosts,optionsSummary:options,performance,allocation:summarizeAllocation(current.data)});
   }
   if(path==='status' && method==='GET') {
+    if (url.searchParams.get('view') === 'import') {
+      await kickImports();
+      const state = await db.prepare(`SELECT (SELECT value FROM app_state WHERE key='active_snapshot') AS activeSnapshotId,
+        (SELECT as_of FROM snapshots WHERE id=(SELECT value FROM app_state WHERE key='active_snapshot')) AS asOf,
+        EXISTS(SELECT 1 FROM jobs WHERE status IN ('queued','running')) AS pending`).first<{activeSnapshotId:string|null;asOf:string|null;pending:number}>();
+      return json({activeSnapshotId:state!.activeSnapshotId, asOf:state!.asOf, optionsConfiguration:await optionsConfigurationKey(), pending:!!state!.pending});
+    }
     const [jobs,sources,snapshots]=await Promise.all([
       db.prepare('SELECT * FROM jobs ORDER BY created_at DESC LIMIT 20').all(),
       db.prepare('SELECT hash,name,size,uploaded_at FROM sources ORDER BY uploaded_at DESC LIMIT 50').all(),
@@ -141,7 +210,7 @@ function validHashes(h:unknown):h is string[] {return Array.isArray(h)&&h.length
 export async function handleApi(request:Request) {
   try{
     const response=await handle(request),path=new URL(request.url).pathname;
-    if(!path.startsWith('/api/v1/access/')&&!path.startsWith('/api/v1/market/service/')&&path!=='/api/v1/seed'&&response.ok){
+    if(!path.startsWith('/api/v1/access/')&&!path.startsWith('/api/v1/market/service/')&&!path.startsWith('/api/v1/daily/service/')&&path!=='/api/v1/seed'&&response.ok){
       // A long response may finish after expiration or reset. Recheck before
       // handing its body to the browser; polling itself never touches activity.
       const state=sessionState(await requireAccess(request,env,authorize(request)!));
@@ -150,6 +219,7 @@ export async function handleApi(request:Request) {
     }
     return response;
   }catch(e){
+    if(e instanceof ViewError)return json({error:e.code,message:e.message},e.status);
     if(e instanceof AccessError)return accessFailure(e);
     if(e instanceof AccountingError)return json({error:e.code,message:e.message},422);
     if(e instanceof SyntaxError)return json({error:'INVALID_JSON',message:'请求格式无效'},400);

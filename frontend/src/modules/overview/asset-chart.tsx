@@ -4,7 +4,7 @@ import {Info, X} from 'lucide-react';
 import {CartesianGrid, ComposedChart, LabelList, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps} from 'recharts';
 import type {ReturnMethod} from '@backend/performance';
 import type {ComparisonPoint, ComparisonSummary, PerformancePeriod} from '@backend/performance-comparison';
-import {type Data, date, dec, money, signed} from '../shared/ui';
+import {date, dec, money, signed} from '../shared/ui';
 import {SegmentedControl} from '../shared/controls';
 import {FilterSelect} from '../shared/filter-select';
 import {apiFetch} from '../access/transport';
@@ -58,7 +58,7 @@ function axisAmount(value: number) {
     : Math.abs(value) >= 1000 ? `${Number((value / 1000).toFixed(1))}千` : Number(value.toFixed(2)).toLocaleString('zh-CN');
 }
 
-export function AssetChart({data, returnMethod, onReturnMethodChange}: {data: Data; returnMethod: ReturnMethod; onReturnMethodChange: (method: ReturnMethod) => void}) {
+export function AssetChart({data, returnMethod, onReturnMethodChange}: {data: {snapshotId:string}; returnMethod: ReturnMethod; onReturnMethodChange: (method: ReturnMethod) => void}) {
   const [period, setPeriod] = useState<PerformancePeriod>('all');
   const [mode, setMode] = useState<Mode>('return');
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);

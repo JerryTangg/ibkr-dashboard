@@ -8,6 +8,7 @@ test('locked transport sends no business requests, and scopes business paths', a
   await assert.rejects(client.apiFetch('/api/v1/data'), LockedError); assert.equal(sent, 0);
   client.accept(state());
   await assert.rejects(client.apiFetch('/api/v1/market/service/manifest')); assert.equal(sent, 0);
+  await assert.rejects(client.apiFetch('/api/v1/daily/service/run', {method: 'POST'})); assert.equal(sent, 0);
 });
 test('lock aborts pending requests and late parallel responses cannot refill a new session', async () => {
   const releases: ((response: Response) => void)[] = [], signals: AbortSignal[] = [];

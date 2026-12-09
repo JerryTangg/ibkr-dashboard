@@ -9,6 +9,9 @@ declare namespace Cloudflare {
     OPTION_CASH_EQUIVALENTS?: string;
     ACCESS_LOCAL_SETUP?: string;
     ACCESS_PROVISIONING?: string;
+    DAILY_ACCOUNT_SYNC?: string;
+    DAILY_SYNC_SERVICE_TOKEN_HASH?: string;
+    DAILY_SYNC_ORIGIN?: string;
     MARKET_SERVICE_TOKEN_HASH?: string;
     SEED_SERVICE_TOKEN_HASH?: string;
   }

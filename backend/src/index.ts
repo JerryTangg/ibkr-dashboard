@@ -1,5 +1,6 @@
 import {handleApi} from './routes';
 import {noStore} from './security';
+import {handleDailyMcp} from './daily-mcp';
 export default {
   async fetch(original:Request,env:Cloudflare.Env):Promise<Response>{
     let request=original;const url=new URL(request.url);
@@ -15,11 +16,13 @@ export default {
       if(/(?:^|;\s*)__ibkr_local=1(?:;|$)/.test(request.headers.get('cookie')||'')){headers.set('oai-authenticated-user-id','local_owner');headers.set('oai-authenticated-user-email','owner@local.test');}
       request=new Request(request,{headers});
     }
+    if(url.pathname==='/mcp')return handleDailyMcp(request);
     if(url.pathname.startsWith('/api/v1/'))return handleApi(request);
     if(!env.ASSETS)return new Response('API service. Frontend runs separately.',{status:404});
     // Sites may not apply the SPA fallback from the build's Wrangler metadata.
     // Resolve known client routes explicitly so bookmarks and refreshes work.
-    const clientRoute=['/positions','/options','/cash','/cash/transactions','/data'].includes(url.pathname.replace(/\/$/,''));
+    const clientRoute=['/watchlist','/positions','/reports','/options','/cash','/cash/transactions','/data'].includes(url.pathname.replace(/\/$/,''))
+      || /^\/watchlist\/[^/]+\/research\/?$/.test(url.pathname);
     let assetRequest=request;
     if(clientRoute && ['GET','HEAD'].includes(request.method)){
       const entryUrl=new URL(request.url);entryUrl.pathname='/';entryUrl.search='';

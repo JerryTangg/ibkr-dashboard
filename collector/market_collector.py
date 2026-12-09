@@ -46,7 +46,7 @@ class Site:
         self.opener = build_opener(NoRedirect())
 
     def request(self, path, body=None):
-        if path not in ('manifest', 'quotes', 'benchmarks'):
+        if path not in ('manifest', 'quotes', 'benchmarks', 'watchlist'):
             raise ValueError('Unsupported collector operation')
         headers = {'Content-Type': 'application/json', 'User-Agent': 'PrivatePortfolioCollector/1'}
         headers['X-Fomo-Service-Token'] = self.market_token
@@ -63,7 +63,11 @@ def run(config, once=False):
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    if not once:
+    from watchlist_feed import watchlist_loop
+    if once:
+        watchlist_loop(site, stop, once=True)
+    else:
+        threading.Thread(target=watchlist_loop, args=(site, stop), name='watchlist-snapshots', daemon=True).start()
         from benchmark_feed import benchmark_loop
         threading.Thread(target=benchmark_loop, args=(site, stop), name='benchmark-history', daemon=True).start()
     feed, feed_stop, manifest = None, threading.Event(), None
@@ -133,11 +137,19 @@ if __name__ == '__main__':
     logging.disable(logging.CRITICAL)
     parser = argparse.ArgumentParser()
     parser.add_argument('--once', action='store_true', help='send one batch and close the OpenD connection')
+    parser.add_argument('--watchlist-only', action='store_true', help='poll only this site’s private watchlist')
     args = parser.parse_args()
     print('Ready for hidden JSON configuration on stdin', flush=True)
     raw = getpass.getpass('') if sys.stdin.isatty() else sys.stdin.readline()
     config = json.loads(raw)
     del raw
+    if args.watchlist_only:
+        from watchlist_feed import watchlist_loop
+        stop = threading.Event()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda *_: stop.set())
+        watchlist_loop(Site(config), stop, args.once)
+        sys.exit(0)
     runtime = Path(__file__).resolve().parent.parent / 'private'
     runtime.mkdir(mode=0o700, exist_ok=True)
     lock = (runtime / 'market-collector.lock').open('a')

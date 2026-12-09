@@ -1,0 +1,7 @@
+.account-update-status{display:flex;align-items:center;gap:8px;margin:0 0 16px;color:#475569;font-size:.875rem;line-height:1.5;min-width:0}
+.account-update-status>svg{flex:none}
+.account-update-status>span{min-width:0;overflow-wrap:anywhere}
+.account-update-status.done{color:#277455}
+.account-update-status.attention{color:#905e20}
+.account-update-status>button{flex:none;margin-left:auto}
+@media(prefers-reduced-motion:reduce){.account-update-status .spin{animation:none}}

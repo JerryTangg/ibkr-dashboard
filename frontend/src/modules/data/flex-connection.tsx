@@ -1,5 +1,5 @@
 'use client';
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {ChevronDown, RefreshCw, ShieldCheck, Upload} from 'lucide-react';
 import {Button, TextInput} from '../shared/controls';
 import {date} from '../shared/ui';
@@ -10,6 +10,9 @@ type Connection = {
   jobs: {id: string; status: string; stage: string; error_message: string | null; created_at: string;
     next_attempt_at: number; import_status: string | null; import_error: string | null}[];
 };
+
+const updating = (state: Connection | null) => !!state?.jobs.some(job =>
+  ['queued', 'running', 'waiting'].includes(job.status) || ['queued', 'running'].includes(job.import_status || ''));
 
 export function FlexConnection({onChange, asOf, section, onImport, uploading}: {
   onChange: () => Promise<void>; asOf?: string; section: string; onImport: () => void; uploading: boolean;
@@ -23,23 +26,38 @@ export function FlexConnection({onChange, asOf, section, onImport, uploading}: {
   const [message, setMessage] = useState('');
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState('');
-  const load = useCallback(async () => {
+  const previouslyUpdating = useRef(false);
+  const load = useCallback(async (signal?:AbortSignal) => {
     try {
-      const response = await apiFetch('/api/v1/connection', {cache: 'no-store', signal: AbortSignal.timeout(12000)});
+      const timeout = AbortSignal.timeout(12000);
+      const response = await apiFetch('/api/v1/connection', {cache: 'no-store', signal: signal ? AbortSignal.any([signal,timeout]) : timeout});
       if (!response.ok) throw Error(response.status === 401 ? '会话已过期，请重新登录' : '连接状态暂时无法读取');
-      setState(await response.json() as Connection);
+      const connection = await response.json() as Connection;
+      if (signal?.aborted) return;
+      setState(connection);
       setLoadError('');
     } catch (error) {
+      if (signal?.aborted) return;
       setLoadError((error as Error).name === 'TimeoutError' ? '读取连接超时，请重试' : (error as Error).message);
     }
   }, []);
-  const active = !!state?.jobs.some(job => ['queued', 'running', 'waiting'].includes(job.status) || ['queued', 'running'].includes(job.import_status || ''));
-  useEffect(() => {void load();}, [load]);
+  const active = updating(state);
+  useEffect(() => {const controller=new AbortController(); void load(controller.signal); return ()=>controller.abort();}, [load]);
   useEffect(() => {if (section === 'report-connection') setOpen(true);}, [section]);
   useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => {void load(); void onChange();}, 4000);
-    return () => clearInterval(timer);
+    const wasUpdating = previouslyUpdating.current;
+    previouslyUpdating.current = active;
+    if (!active) {
+      if (wasUpdating) void onChange();
+      return;
+    }
+    const controller = new AbortController();
+    async function poll() {
+      await load(controller.signal);
+      if (!controller.signal.aborted) timer = setTimeout(poll, 4000);
+    }
+    let timer = setTimeout(poll, 4000);
+    return () => {controller.abort(); clearTimeout(timer);};
   }, [active, load, onChange]);
 
   async function action(path: string, body: unknown) {
@@ -93,7 +111,7 @@ export function FlexConnection({onChange, asOf, section, onImport, uploading}: {
       </form>}
       {message && <p className="data-account-feedback" role="status">{message}</p>}
       {job && <p className="data-account-job" role="status">{jobLabel}{(job.import_error || job.error_message) && <small>{job.import_error || job.error_message}</small>}</p>}
-      <p className="data-account-hint">按需手动更新；尚未启用定时同步。</p>
+      <p className="data-account-hint">打开网站后自动检查账户日报，也可手动更新。账户报表为日终数据。</p>
       {!asOf && <Button variant="ghost" disabled={uploading} onClick={onImport}><Upload size={14}/>{uploading ? '正在导入…' : '或导入 XML 文件'}</Button>}
     </div>
   </details>;

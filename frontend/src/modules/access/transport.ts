@@ -15,7 +15,7 @@ export function createAccessTransport(send: typeof fetch = fetch) {
   }
   function valid() {return !!current && Date.now() < deadline;}
   async function apiFetch(path: string, init: RequestInit = {}) {
-    if (!path.startsWith('/api/v1/') || path.startsWith('/api/v1/access/') || path.startsWith('/api/v1/market/service/') || path.startsWith('/api/v1/seed')) throw Error('INVALID_BUSINESS_PATH');
+    if (!path.startsWith('/api/v1/') || path.startsWith('/api/v1/access/') || path.startsWith('/api/v1/market/service/') || path.startsWith('/api/v1/daily/service/') || path.startsWith('/api/v1/seed')) throw Error('INVALID_BUSINESS_PATH');
     if (!valid()) {lock('expired'); throw new LockedError();}
     const started = epoch, controller = new AbortController(), headers = new Headers(init.headers);
     if (!['GET', 'HEAD'].includes((init.method || 'GET').toUpperCase())) {headers.set('X-Fomo-Request', '1'); headers.set('X-Fomo-CSRF', current!.csrf);}

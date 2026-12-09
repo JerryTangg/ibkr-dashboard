@@ -16,6 +16,8 @@ export const snapshots = sqliteTable('snapshots', {
   id:text('id').primaryKey(), objectKey:text('object_key').notNull(),
   asOf:text('as_of').notNull(), version:text('version').notNull(),
   createdAt:text('created_at').notNull(), sourceHashes:text('source_hashes').notNull(),
+  archiveKey:text('archive_key'),archiveHash:text('archive_hash'),
+  viewKey:text('view_key'),viewHash:text('view_hash'),periodStart:text('period_start'),
 });
 export const state = sqliteTable('app_state', {
   key:text('key').primaryKey(), value:text('value').notNull(),
@@ -27,7 +29,7 @@ export const audit = sqliteTable('audit', {
 export const syncJobs = sqliteTable('sync_jobs', {
   id:text('id').primaryKey(),activeSlot:text('active_slot').unique(),status:text('status').notNull(),
   stage:text('stage').notNull(),reference:text('reference'),attempts:integer('attempts').notNull(),
-  nextAttemptAt:integer('next_attempt_at').notNull(),leaseUntil:integer('lease_until').notNull(),
+  nextAttemptAt:integer('next_attempt_at').notNull(),leaseUntil:integer('lease_until').notNull(),leaseToken:text('lease_token'),
   epoch:text('epoch').notNull(),fromDate:text('from_date').notNull(),toDate:text('to_date').notNull(),
   createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
   errorCode:text('error_code'),errorMessage:text('error_message'),importJobId:text('import_job_id'),

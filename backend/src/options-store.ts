@@ -3,12 +3,13 @@ import type {Row, Snapshot} from './accounting';
 import {bindings} from './store';
 import {summarizeOptions, type OptionsSummary} from './options-summary';
 import {readOptionSource} from './options-source';
+import type {PositionAverageCosts} from './position-average-cost';
 
 let cached: {key: string; result: OptionsSummary} | undefined;
 
 // Read missing contract metadata and FX executions without republishing or
 // changing the active snapshot. Successful results are cached by snapshot.
-export async function optionsSummary(current: {id: string; data: Snapshot}) {
+export async function optionsSummary(current: {id: string; data: Snapshot}, averageCosts: PositionAverageCosts) {
   const preference = env.OPTION_CASH_EQUIVALENTS || '';
   const key = current.id + ':' + preference;
   if (cached?.key === key) return cached.result;
@@ -33,11 +34,11 @@ export async function optionsSummary(current: {id: string; data: Snapshot}) {
         }
       }
     }
-    const result = summarizeOptions(data, preference.split(','), [...executions.values()], instruments);
+    const result = summarizeOptions(data, preference.split(','), [...executions.values()], instruments, averageCosts);
     if (!result.cash.issue && !result.realized.issue && !result.unrealized.issue) cached = {key, result};
     return result;
   } catch (error) {
-    const result = summarizeOptions(data, preference.split(','));
+    const result = summarizeOptions(data, preference.split(','), [], [], averageCosts);
     result.cash.issue = error instanceof Error ? error.message : '现金明细暂不可读取';
     result.cash.remaining = null;
     return result;

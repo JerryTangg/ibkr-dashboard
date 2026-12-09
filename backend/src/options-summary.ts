@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import type {Day, Row, Snapshot} from './accounting';
+import type {PositionAverageCosts} from './position-average-cost';
 
 export type CurrencyAmount = {currency: string; amount: string};
 export type OptionEarnings = {amount: string | null; currencies: CurrencyAmount[]; issue: string | null};
@@ -16,7 +17,7 @@ function number(value: string | undefined, field: string): Decimal {
   try {const n = new Decimal(value); if (n.isFinite()) return n;} catch { /* reject, never fill */ }
   throw Error(`${field}无效`);
 }
-function rate(day: Day, currency: string) {
+function rate(day: Pick<Day, 'rates'>, currency: string) {
   const n = number(day.rates[currency], `${currency} 汇率`);
   if (n.lte(0)) throw Error(`${currency} 汇率无效`);
   return n;
@@ -27,24 +28,27 @@ const currencyRows = (map: Map<string, Decimal>) => [...map].sort(([a], [b]) => 
 
 // Derived planning view only: never changes the source snapshot, NAV or FIFO.
 // Asset preferences are private runtime configuration, not portfolio data in source.
-export function summarizeOptions(snapshot: Snapshot, cashEquivalentSymbols: string[] = [], pendingFxTrades: Row[] = [], optionInstruments: Row[] = []): OptionsSummary {
+export type OptionsLedger = {status: Snapshot['status']; days: (Pick<Day,'date'|'rates'> & Partial<Pick<Day,'positions'|'cash'|'interestAccrual'>>)[]; trades:Row[]; cashEvents:Row[]};
+export function summarizeOptions(snapshot: OptionsLedger, cashEquivalentSymbols: string[] = [], pendingFxTrades: Row[] = [], optionInstruments: Row[] = [], averageCosts?: PositionAverageCosts): OptionsSummary {
   const last = snapshot.days.at(-1);
   const result: OptionsSummary = {
     asOf: last?.date ?? '', currency: 'USD',
     cash: {amount: null, settled: null, pendingDebits: null, accruedDebits: null, equivalents: [], putReserve: null, remaining: null, issue: null},
     unrealized: {amount: null, currencies: [], issue: null}, realized: {amount: null, currencies: [], issue: null},
   };
-  if (!last || snapshot.status !== 'passed') {
+  if (!last?.positions || !last.cash || last.interestAccrual===undefined || snapshot.status !== 'passed') {
     result.cash.issue = result.unrealized.issue = result.realized.issue = '缺少已核验的账户快照';
     return result;
   }
-  const liveOptions = last.positions.filter(p => p.assetCategory === 'OPT');
+  const positions = last.positions;
+  const liveOptions = positions.filter(p => p.assetCategory === 'OPT');
   try {
     const native = new Map<string, Decimal>(); let base = zero();
     for (const p of liveOptions) {
-      const amount = number(p.unrealized, '持仓盈亏');
+      const metric = averageCosts?.byConid[p.conid];
+      const amount = number(metric?.unrealized ?? undefined, '平均成本持仓盈亏');
       add(native, p.currency, amount);
-      base = base.plus(amount.times(rate(last, p.currency)));
+      base = base.plus(number(metric?.baseUnrealized ?? undefined, '平均成本折合盈亏'));
     }
     result.unrealized = {amount: base.toFixed(), currencies: currencyRows(native), issue: null};
   } catch (error) {result.unrealized.issue = issue(error);}
@@ -93,7 +97,7 @@ export function summarizeOptions(snapshot: Snapshot, cashEquivalentSymbols: stri
     const cash = settled.minus(pendingDebits).minus(accruedDebits);
     const equivalents = [...new Set(cashEquivalentSymbols.map(s => s.trim().toUpperCase()).filter(Boolean))].map(symbol => {
       let value = zero();
-      for (const p of last.positions.filter(p => p.assetCategory === 'STK' && p.symbol.toUpperCase() === symbol)) {
+      for (const p of positions.filter(p => p.assetCategory === 'STK' && p.symbol.toUpperCase() === symbol)) {
         if (number(p.quantity, '现金管理资产数量').gt(0)) value = value.plus(number(p.value, '现金管理资产市值').times(rate(last, p.currency)));
       }
       return {symbol, amount: value.toFixed()};

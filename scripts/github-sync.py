@@ -43,6 +43,10 @@ PATTERNS = [r'\b[UDF][0-9]{5,12}\b', r'appgprj_[A-Za-z0-9]+', '/' + r'Users/[^\s
 CHECK_SCRIPTS = {'typecheck': 'tsc --noEmit', 'test': 'node --import tsx --test tests/*.test.ts', 'build': 'node scripts/build-apps.mjs'}
 FINANCIAL_CORE = {'backend/src/accounting.ts', 'lib/accounting.ts'}
 JSON_CONFIGS = {'package.json', 'package-lock.json', 'tsconfig.json', 'components.json', '.openai/hosting.example.json'}
+APPROVED_PUBLIC_JSON = {
+    'backend/src/watchlist/directory.json': 'af02c9e7ccef2330ec2aa0635bf9d388c1b841e4d422b5685be7adc8eba05dca',
+    'backend/src/research/sec-issuers.json': '923f13877d9c44794707a62044e813ae44fe3b243dfefc92a2cb1d793629a3e4',
+}
 
 
 class Stop(RuntimeError):
@@ -70,7 +74,10 @@ def executable_modes(root, files):
 
 def denied_path(name):
     p = Path(name)
-    return (p.is_absolute() or '..' in p.parts or any(x in PRIVATE_DIRS for x in p.parts)
+    report_source = (p.parts[:4] == ('frontend', 'src', 'modules', 'reports')
+                     and len(p.parts) > 4 and p.suffix in {'.ts', '.tsx', '.css'})
+    return (p.is_absolute() or '..' in p.parts
+            or any(x in PRIVATE_DIRS and (x != 'reports' or not report_source) for x in p.parts)
             or p.suffix.lower() in PRIVATE_EXTENSIONS or p.name.startswith(('.env', '.dev.vars'))
             or p.name in {'.netrc', '.DS_Store'} or name == '.openai/hosting.json'
             or (len(p.parts) == 1 and re.match(r'(snapshot|golden|quotes).*\.json$', p.name)))
@@ -95,14 +102,17 @@ def source_files(root):
         if not p.exists():  # Deleted tracked files must also disappear from the export.
             continue
         parts = Path(name).parts
-        if Path(name).suffix == '.json' and name not in JSON_CONFIGS and not re.fullmatch(r'drizzle/meta/(?:\d+_snapshot|_journal)\.json', name):
+        if Path(name).suffix == '.json' and name not in JSON_CONFIGS and name not in APPROVED_PUBLIC_JSON and not re.fullmatch(r'drizzle/meta/(?:\d+_snapshot|_journal)\.json', name):
             raise Stop(f'未审查的 JSON 文件，可能包含账户快照：{name}')
         if name not in APPROVED_IMAGES and name not in {'.gitignore', '.npmrc', '.github/workflows/ci.yml', '.openai/hosting.example.json'}:
             if (len(parts) > 1 and parts[0] not in SOURCE_DIRS) or Path(name).suffix not in EXTENSIONS:
                 raise Stop(f'未审查的文件类型或路径：{name}')
         if p.stat().st_size > 5_000_000:
             raise Stop(f'源码文件过大，需要检查：{name}')
-        files[name] = p.read_bytes()
+        data = p.read_bytes()
+        if name in APPROVED_PUBLIC_JSON and digest(data) != APPROVED_PUBLIC_JSON[name]:
+            raise Stop(f'公共证券参考文件变化，须重新核验来源与哈希：{name}')
+        files[name] = data
     return files
 
 
@@ -140,6 +150,8 @@ def inspect_text(text, values):
 
 def inspect_files(files, values):
     for name, data in files.items():
+        if name in APPROVED_PUBLIC_JSON and digest(data) != APPROVED_PUBLIC_JSON[name]:
+            raise Stop(f'公共证券参考文件变化，须重新核验来源与哈希：{name}')
         if inspect_text(name, values):
             raise Stop('候选文件名含私有标识。')
         if name in APPROVED_IMAGES:

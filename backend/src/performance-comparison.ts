@@ -1,5 +1,5 @@
 import DecimalJs from 'decimal.js';
-import type {Snapshot} from './accounting';
+import type {Snapshot, Day} from './accounting';
 import {BENCHMARKS, benchmarkAt, type BenchmarkSymbol, type BenchmarkView} from './benchmarks';
 import {calendarDay, dateAt, monthsAgo} from './performance-dates';
 import {summarizePerformance, type ReturnMethod} from './performance';
@@ -18,7 +18,7 @@ export type ComparisonSummary = {
 const emptyBenchmark = () => ({available: false, issue: null, version: null, collectedAt: null, openingValuation: null, closingValuation: null});
 const amount = (v: string) => {if (!v || !new D(v).isFinite()) throw Error('收益数据无效'); return new D(v);};
 
-export function comparePerformance(current: {id: string; data: Pick<Snapshot, 'status' | 'days'>}, openingNav: string | null,
+export function comparePerformance(current: {id: string; data: {status:Snapshot['status'];days:Pick<Day,'date'|'nav'|'netFlow'|'dailyTwr'>[]}}, openingNav: string | null,
   period: PerformancePeriod, method: ReturnMethod, benchmarks: BenchmarkView): ComparisonSummary {
   const result: ComparisonSummary = {snapshotId: current.id, period, method, currency: 'USD', requestedStart: '', requestedEnd: '',
     openingDate: '', start: '', end: '', points: [], navPoints: [], notes: [], issue: null, benchmarks: {SPY: emptyBenchmark(), QQQ: emptyBenchmark()}};

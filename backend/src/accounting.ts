@@ -1,11 +1,12 @@
 import Decimal from 'decimal.js';
+import {externalNetFlow, FlowError} from './external-flow';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 
 Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_EVEN });
-export const VERSION = 'fifo-1.0.1';
+export const VERSION = 'fifo-1.0.2';
 export type Row = Record<string, string>;
 type Node = Record<string, unknown>;
-export type Statement = { date: string; account: string; node: Node };
+export type Statement = { date: string; account: string; node: Node; instruments?: Row[] };
 export type Source = { hash: string; name: string; size: number; statements: Statement[] };
 export type Check = { comparisons: number; exceptions: number; maxDifference: string };
 export type Difference = { kind: string; date: string; key: string; calculated: string; broker: string; difference: string };
@@ -111,7 +112,7 @@ export async function parseSource(bytes: Uint8Array, name: string): Promise<Sour
       required(p,['conid','currency','position','markPrice','multiplier','costBasisMoney','positionValue','fifoPnlUnrealized','fxRateToBase'], '持仓');
       if (!['STK','OPT'].includes(p.assetCategory)) fail('UNSUPPORTED_ASSET', '持仓包含尚未支持的资产');
     }
-    statements.push({date:a.toDate, account:a.accountId, node:compact(n,a.toDate)});
+    statements.push({date:a.toDate, account:a.accountId, node:compact(n,a.toDate), instruments:rows(n,'SecuritiesInfo','SecurityInfo').filter(r=>r.assetCategory==='OPT')});
     if (statements.length > 3000) fail('TOO_MANY_DAYS','单个导入最多 3,000 个日报');
   }
   if (!statements.length) fail('EMPTY_REPORT','报表中没有日度数据');
@@ -119,9 +120,12 @@ export async function parseSource(bytes: Uint8Array, name: string): Promise<Sour
 }
 
 export function replay(sources: Source[]): Snapshot {
+  return replayStatements(sources.flatMap(source=>source.statements), sources.map(s=>({hash:s.hash,name:s.name,size:s.size,days:s.statements.length})));
+}
+export function replayStatements(statements: Statement[], sourceMetadata: Snapshot['sources']): Snapshot {
   const ordered = new Map<string, Statement>();
   const accounts = new Set<string>();
-  for (const source of sources) for (const s of source.statements) {
+  for (const s of statements) {
     accounts.add(s.account);
     const existing = ordered.get(s.date);
     if (existing && JSON.stringify(existing.node) !== JSON.stringify(s.node)) fail('OVERLAP_CONFLICT', `${s.date} 存在不同版本报表，需人工复核，当前快照保留`);
@@ -286,6 +290,8 @@ export function replay(sources: Source[]): Snapshot {
     const change=attrs(n,'ChangeInNAV'); required(change,['twr','endingValue','startingValue','depositsWithdrawals'],'净资产变动');
     check('nav_change_report',date,'USD',d(change,'endingValue'),d(eq,'total'));
     const prev=days.at(-1);if(prev) check('nav_continuity',date,'USD',d(change,'startingValue'),dec(prev.brokerNav));
+    try {check('external_net_flow',date,'USD',externalNetFlow(date,'USD',rows(n,'CashTransactions','CashTransaction')),dec(change.depositsWithdrawals));}
+    catch(error) {if(error instanceof FlowError) fail(error.code,error.message); throw error;}
     cumulative=cumulative.times(d(change,'twr').div(100).plus(1));
     days.push({date,nav:str(nav),brokerNav:eq.total,cashBase:str(cashBase),positionsBase:str(positionsBase),stockBase:str(stockBase),optionsBase:str(optionsBase),accrual:str(accrual),dividendAccrual:eq.dividendAccruals,interestAccrual:eq.interestAccruals,netFlow:change.depositsWithdrawals,cumulativeTwr:str(cumulative.minus(1).times(100)),dailyTwr:change.twr,rates,positions,cash:dailyCash});
   }
@@ -295,5 +301,5 @@ export function replay(sources: Source[]): Snapshot {
     check('option_cash_pnl_bridge',last.date,cid,(o.realized||zero()).plus(o.transferredToStock||0).minus(cost),o.netPremiumCash||0);
     return {...m,...Object.fromEntries(Object.entries(o).map(([k,v])=>[k,str(v)])),endingQuantity:str(qty[cid]||0),endingCost:str(cost),unrealized:p?.unrealized||'0',marketValue:p?.value||'0'};
   });
-  return {version:VERSION,generatedAt:new Date().toISOString(),account:`••••${ss[0].account.slice(-4)}`,period:[ss[0].date,last.date],sources:sources.map(s=>({hash:s.hash,name:s.name,size:s.size,days:s.statements.length})),days,trades:tradeRows,cashEvents,options:optionRows,assignments,events,lots:Object.fromEntries(Object.entries(lots).map(([cid,ls])=>[cid,ls.map(l=>({quantity:str(l.q),cost:str(l.cost),openDate:l.openDate,tradeId:l.tradeId}))])),checks,differences,accrualItems:rows(ss.at(-1)!.node,'OpenDividendAccruals','OpenDividendAccrual'),status:Object.values(checks).some(c=>c.exceptions)?'quarantined':'passed'};
+  return {version:VERSION,generatedAt:new Date().toISOString(),account:`••••${ss[0].account.slice(-4)}`,period:[ss[0].date,last.date],sources:sourceMetadata,days,trades:tradeRows,cashEvents,options:optionRows,assignments,events,lots:Object.fromEntries(Object.entries(lots).map(([cid,ls])=>[cid,ls.map(l=>({quantity:str(l.q),cost:str(l.cost),openDate:l.openDate,tradeId:l.tradeId}))])),checks,differences,accrualItems:rows(ss.at(-1)!.node,'OpenDividendAccruals','OpenDividendAccrual'),status:Object.values(checks).some(c=>c.exceptions)?'quarantined':'passed'};
 }

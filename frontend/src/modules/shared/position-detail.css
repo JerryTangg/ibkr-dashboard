@@ -5,3 +5,5 @@
 .detail-drawer .detail-info > div { align-items: center; font-size: 12px; }
 .detail-drawer .info-note { line-height: 1.8; align-items: flex-start; }
 .detail-drawer .info-note svg { flex-shrink: 0; margin-top: 3px; }
+.detail-drawer .detail-state { padding: 24px; }
+.detail-drawer .detail-state p { margin: 0 0 16px; }

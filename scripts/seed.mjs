@@ -1,6 +1,7 @@
 // Run against loopback, or an owner-private Site with a dispatch bearer token
 // supplied once over hidden stdin. No credentials are written to files.
 import {readFile,readdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {hiddenJson} from './private-input.mjs';
 const url=process.argv[2],root=process.argv[3]||'private';
 if(!url)throw Error('Usage: node scripts/seed.mjs <site-origin> <private-xml-directory> [--service]');
@@ -15,7 +16,8 @@ for(const file of (await readdir(root)).filter(f=>f.endsWith('.xml')).sort()){
   if(!r.ok)throw Error(`Upload failed: ${r.status}`);
   const body=await r.json();hashes.push(body.hash);console.log(JSON.stringify({file,duplicate:body.duplicate,uploaded:true}));
 }
-const commit=await privateFetch('/api/v1/seed?action=commit',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({hashes,key:`seed-${hashes.join('-')}`})});
+const key='seed-'+createHash('sha256').update(JSON.stringify(hashes)).digest('hex');
+const commit=await privateFetch('/api/v1/seed?action=commit',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({hashes,key})});
 if(!commit.ok)throw Error(`Commit failed: ${commit.status}`);
 const job=await commit.json();console.log(JSON.stringify({jobId:job.id,status:job.status}));
 for(let attempt=0;attempt<30;attempt++){

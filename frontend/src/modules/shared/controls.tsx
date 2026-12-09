@@ -26,7 +26,7 @@ export function ActionLink({variant, size, className, ...props}: AnchorHTMLAttri
   return <a className={buttonClass({variant, size, className})} {...props}/>;
 }
 
-export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
+export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & {onValueChange?: (value: string) => void}>(
   function TextInput({className = '', ...props}, ref) {
     return <BaseInput ref={ref} className={`ui-input ${className}`.trim()} {...props}/>;
   },

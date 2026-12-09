@@ -1,15 +1,16 @@
+import type {OverviewData} from '@backend/ledger-view-types';
 import {Button} from '../shared/controls';
 import {useState} from 'react';
 import {ArrowRight} from 'lucide-react';
 import type {Day, Row} from '@backend/accounting';
 import type {ReturnMethod} from '@backend/performance';
-import {type Data, type Tab, dec, money, signed, color, company} from '../shared/ui';
+import {type Tab, dec, money, signed, color, company} from '../shared/ui';
 import {AssetChart} from './asset-chart';
 import {HoldingsAllocation} from './holdings-allocation';
 import './overview.css';
 
 export function Overview({data, latest, onTab, onDetail}: {
-  data: Data; latest: Day; onTab: (tab: Tab) => void; onDetail: (row: Row) => void;
+  data: OverviewData; latest: Day; onTab: (tab: Tab) => void; onDetail: (row: Row) => void;
 }) {
   const [returnMethod, setReturnMethod] = useState<ReturnMethod>('twr');
   const returnValue = returnMethod === 'twr' ? latest.cumulativeTwr
@@ -47,14 +48,14 @@ export function Overview({data, latest, onTab, onDetail}: {
       </div>
       <div className="overview-table-scroll">
         <table className="overview-holdings-table" aria-label="主要股票与 ETF 的日终持仓盈亏">
-          <thead><tr><th>标的</th><th>市值</th><th>未实现盈亏</th><th>仓位</th></tr></thead>
+          <thead><tr><th>标的</th><th>市值</th><th title="当前持仓按平均成本计算">未实现盈亏</th><th>仓位</th></tr></thead>
           <tbody>{stocks.map(position => <tr key={position.conid} tabIndex={0}
             aria-label={'查看 ' + position.symbol + ' 持仓明细'}
             onClick={() => onDetail(position)}
             onKeyDown={event => {if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); onDetail(position);}}}>
             <td><strong>{position.currency === 'HKD' && /^\d+$/.test(position.symbol) ? position.symbol.padStart(5, '0') : position.symbol}</strong><span className="holding-company">{company(position.symbol,position.description)}</span></td>
             <td>{money(position.value)} <span className="amount-currency">{position.currency}</span></td>
-            <td className={color(position.unrealized)}>{signed(position.unrealized)} <span className="amount-currency">{position.currency}</span></td>
+            <td className={data.averageCosts?.byConid[position.conid]?.unrealized == null ? '' : color(data.averageCosts.byConid[position.conid].unrealized!)}>{data.averageCosts?.byConid[position.conid]?.unrealized == null ? '—' : signed(data.averageCosts.byConid[position.conid].unrealized!)} <span className="amount-currency">{position.currency}</span></td>
             <td>{dec(latest.nav).isZero() ? '—' : money(dec(position.baseValue).div(latest.nav).times(100), 1) + '%'}</td>
           </tr>)}</tbody>
         </table>

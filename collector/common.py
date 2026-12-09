@@ -24,7 +24,7 @@ def futu_time(value, code):
     try:
         dt = datetime.fromisoformat(str(value))
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=ZoneInfo('Asia/Hong_Kong' if code.startswith('HK.') else 'America/New_York'))
+            dt = dt.replace(tzinfo=ZoneInfo('Asia/Shanghai' if code.startswith(('SH.', 'SZ.')) else 'Asia/Hong_Kong' if code.startswith('HK.') else 'America/New_York'))
         return dt.astimezone(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
     except (ValueError, TypeError):
         return None

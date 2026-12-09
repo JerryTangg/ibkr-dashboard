@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const runtime = resolve(root, 'private/access-runtime'), credentialFile = resolve(runtime, 'machine.json');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const mode = process.argv[2];
-if (!['prepare', 'collector', 'benchmarks'].includes(mode)) throw Error('Usage: node scripts/access-local.mjs prepare|collector|benchmarks [--python <venv-python>]');
+if (!['prepare', 'collector', 'benchmarks', 'watchlist'].includes(mode)) throw Error('Usage: node scripts/access-local.mjs prepare|collector|benchmarks|watchlist [--python <venv-python>]');
 if (mode === 'prepare') {
   await mkdir(runtime, {recursive: true, mode: 0o700}); await chmod(runtime, 0o700);
   let credentials;
@@ -40,10 +40,10 @@ if (mode === 'prepare') {
   const python = pythonIndex >= 0 ? process.argv[pythonIndex + 1] : resolve(root, 'private/collector-venv/bin/python');
   await access(python);
   const log = await open(resolve(runtime, 'collector.log'), 'a', 0o600);
-  const child = spawn(python, [mode === 'benchmarks' ? 'collector/benchmark_feed.py' : 'collector/market_collector.py'], {cwd: root, stdio: ['pipe', log.fd, log.fd]});
+  const child = spawn(python, [mode === 'benchmarks' ? 'collector/benchmark_feed.py' : 'collector/market_collector.py', ...(mode === 'watchlist' ? ['--watchlist-only'] : [])], {cwd: root, stdio: ['pipe', log.fd, log.fd]});
   // The collector's existing hidden-stdin protocol; no secret arguments or logs.
   child.stdin.end(JSON.stringify({site_url: 'http://127.0.0.1:8787', local_preview: true, market_token: credentials.market_token}) + '\n');
-  console.log('Local read-only ' + (mode === 'benchmarks' ? 'benchmark sync' : 'collector') + ' started; logs remain in private/access-runtime.');
+  console.log('Local read-only ' + (mode === 'benchmarks' ? 'benchmark sync' : mode === 'watchlist' ? 'watchlist collector' : 'collector') + ' started; logs remain in private/access-runtime.');
   process.on('SIGINT', () => child.kill('SIGINT')); process.on('SIGTERM', () => child.kill('SIGTERM'));
   child.on('exit', async code => {await log.close(); process.exitCode = code || 0;});
   child.on('error', async () => {await log.close(); console.error('Unable to start the local collector'); process.exitCode = 1;});

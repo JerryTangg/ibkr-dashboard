@@ -1,7 +1,7 @@
 import {AccountingError, sha256} from './accounting';
 import {BENCHMARKS, buildBenchmarkSeries, validateBenchmarkBatch, type BenchmarkSeries, type BenchmarkSymbol, type BenchmarkView} from './benchmarks';
 import {calendarDay, dateAt} from './performance-dates';
-import {bindings, currentSnapshot} from './store';
+import {bindings, currentSnapshot, currentHeader} from './store';
 
 type Entry = {key: string | null; version: string | null; collectedAt: string; start: string; through: string; issue: string | null};
 type Manifest = Partial<Record<BenchmarkSymbol, Entry>>;
@@ -11,9 +11,11 @@ async function manifestValue() {
   return row?.value ?? null;
 }
 export async function benchmarkPlan() {
-  const current = await currentSnapshot();
-  if (!current || current.data.status !== 'passed' || !current.data.days.length) return null;
-  const first = current.data.days[0].date, end = current.data.days.at(-1)!.date;
+  const head=await currentHeader();
+  if(!head) return null;
+  const first=head.period_start || (await currentSnapshot())?.data.days[0]?.date;
+  if(!first) return null;
+  const end=head.as_of;
   const start = dateAt(calendarDay(first) - 40);
   const manifest: Manifest = JSON.parse(await manifestValue() || '{}');
   return {version: 1, symbols: BENCHMARKS, start, end, needsUpdate: BENCHMARKS.some(symbol => {

@@ -61,7 +61,7 @@ class CollectorTest(unittest.TestCase):
         futu = {'conid': '1', 'provider': 'futu'}
         gateway = {'conid': '2', 'provider': 'ibkr'}
         site = Mock()
-        site.request.side_effect = [{'snapshotId': 'example', 'instruments': [futu, gateway]}, {'accepted': True}]
+        site.request.side_effect = [{'items': [], 'revision': 0}, {'snapshotId': 'example', 'instruments': [futu, gateway]}, {'accepted': True}]
         with patch('market_collector.Site', return_value=site), patch('market_collector.FutuFeed') as feed, \
              patch('market_collector.signal.signal'), patch('threading.Event.wait'), patch('builtins.print'):
             feed.return_value.snapshot.return_value = ({'connected': True, 'message': 'ok'}, [])
@@ -76,7 +76,7 @@ class CollectorTest(unittest.TestCase):
 
     def test_report_only_manifest_sends_empty_heartbeat_without_broker_connections(self):
         site = Mock()
-        site.request.side_effect = [{'snapshotId': 'example', 'instruments': []}, {'accepted': True}]
+        site.request.side_effect = [{'items': [], 'revision': 0}, {'snapshotId': 'example', 'instruments': []}, {'accepted': True}]
         with patch('market_collector.Site', return_value=site), patch('market_collector.FutuFeed') as feed, \
              patch('market_collector.signal.signal'), patch('builtins.print'):
             run({}, once=True)

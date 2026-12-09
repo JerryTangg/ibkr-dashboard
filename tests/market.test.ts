@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {manifest,validateBatch,valueMarket,type QuoteBatch,type Quote} from '../backend/src/market';
-import type {Position,Snapshot} from '../backend/src/accounting';
+import {manifest,validateBatch,valueMarket,type QuoteBatch,type Quote,type MarketSnapshot} from '../backend/src/market';
+import type {Position} from '../backend/src/accounting';
 const id='11111111-1111-4111-8111-111111111111',now=Date.parse('2026-10-23T14:00:00Z');
 const p=(override:Partial<Position>={}):Position=>({conid:'1',symbol:'TEST',underlyingSymbol:'TEST',description:'Test',assetCategory:'STK',currency:'USD',quantity:'0.1234',multiplier:'1',cost:'10',value:'12',unrealized:'2',baseValue:'12',...override});
-const s=(ps:Position[])=>({period:['20261001','20261023'],days:[{date:'20261023',positions:ps}]} as Snapshot);
+const s=(ps:Position[]):MarketSnapshot=>({period:['20261001','20261023'],days:[{date:'20261023',positions:ps}],averageCosts:{asOf:'20261023',byConid:Object.fromEntries(ps.map(row=>[row.conid,{unitPrice:null,costBasis:row.cost,unrealized:row.unrealized,returnPercent:null,baseUnrealized:null,issue:null}])),totalUnrealizedBase:null,issue:null}});
 const q=(override:Partial<Quote>={}):Quote=>({conid:'1',provider:'futu',sourceCode:'TEST',mode:'realtime',market:'open',last:{price:'100',at:new Date(now).toISOString(),timeBasis:'exchange'},bid:null,ask:null,error:null,...override});
 const b=(qs:Quote[]):QuoteBatch=>({version:1,snapshotId:id,collectedAt:new Date(now).toISOString(),providers:{futu:{connected:true,message:'ok'},ibkr:{connected:true,message:'ok'}},quotes:qs});
 test('market overlay preserves fractional decimal values and signed short-option costs',()=>{
@@ -18,6 +18,17 @@ test('market overlay preserves fractional decimal values and signed short-option
  assert.equal(view.providers.ibkr.connected,false);
  assert.equal(JSON.stringify(snapshot),before);
  assert.deepEqual(manifest(id,snapshot).instruments.map(x=>x.conid),['1','2']);
+});
+test('live P&L uses the same average cost as the holdings page, never report FIFO',()=>{
+ const snapshot=s([p()]);snapshot.averageCosts.byConid['1'].costBasis='11';snapshot.averageCosts.byConid['1'].unrealized='1';
+ const view=valueMarket(id,snapshot,b([q()]),now);
+ assert.equal(view.positions[0].unrealized,'1.34');
+ assert.equal(view.positions[0].reportUnrealized,'1');
+ assert.equal(view.positions[0].changeFromReport,'0.34');
+ snapshot.averageCosts.byConid['1'].costBasis=null;
+ const unavailable=valueMarket(id,snapshot,b([q()]),now);
+ assert.equal(unavailable.positions[0].unrealized,null);
+ assert.equal(unavailable.summary[0].unrealized,null);
 });
 test('only Futu instruments enter collection; report-only portfolios accept an empty batch',()=>{
  const ps=[p(),p({conid:'2',currency:'HKD'}),p({conid:'3',currency:'HKD',assetCategory:'OPT'}),p({conid:'4',assetCategory:'OPT'}),p({conid:'5',currency:'EUR'})];

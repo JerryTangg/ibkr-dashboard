@@ -62,11 +62,38 @@ class PrivacyTests(unittest.TestCase):
             (root / 'README.md').symlink_to('/etc/hosts')
             with self.assertRaises(sync.Stop): sync.source_files(root)
 
+    def test_report_ui_sources_are_exported_while_report_data_remains_private(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); init(root)
+            sources = {'frontend/src/modules/reports/page-view.tsx': 'export {};',
+                       'frontend/src/modules/reports/report.css': 'section {}'}
+            for name, data in sources.items(): write(root, name, data)
+            for name in ('reports/export.ts', 'reports/statement.xml',
+                         'frontend/src/modules/reports/private/generated.ts',
+                         'frontend/src/modules/reports/statement.xml',
+                         'frontend/src/modules/reports/account.json',
+                         'frontend/src/modules/reports/.dev.vars'):
+                write(root, name, 'not source')
+            git(root, 'add', '-f', '.')
+            self.assertEqual(set(sync.source_files(root)), set(sources))
+
     def test_json_disguised_as_source_is_not_exported(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory); init(root)
             write(root, 'frontend/src/account-data.json', '{}')
             with self.assertRaises(sync.Stop): sync.source_files(root)
+
+    def test_public_reference_json_requires_the_exact_reviewed_content(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory); init(root)
+            name = 'backend/src/watchlist/directory.json'
+            data = b'[["NASDAQ","SYNTH","Synthetic issuer","USD",""]]'
+            write(root, name, data)
+            with patch.object(sync, 'APPROVED_PUBLIC_JSON', {name: sync.digest(data)}):
+                self.assertEqual(sync.source_files(root), {name: data})
+                write(root, name, b'{"account":"private data"}')
+                with self.assertRaises(sync.Stop): sync.source_files(root)
+                with self.assertRaises(sync.Stop): sync.inspect_files({name: b'changed'}, set())
 
     def test_new_executable_script_preserves_its_mode(self):
         with tempfile.TemporaryDirectory() as directory:
