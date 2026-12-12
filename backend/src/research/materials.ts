@@ -3,6 +3,7 @@ import type {FinancialPeriod, Material, Meeting, PeriodMaterials} from './types'
 import {cleanText, publicUrl, sourceJson, sourceText} from './upstream';
 import {alternateChinaMaterials} from './notices';
 import {secIssue, secReports} from './sec-reports';
+import {chinaNotices, chinaPeriodWord, reportTitle} from './cninfo';
 export {secReports} from './sec-reports';
 
 const ir: Record<string, string> = {
@@ -57,9 +58,20 @@ export async function microsoft(period: FinancialPeriod) {
     const explanation=remarks.match(/(?:Business trends|In Azure,|Capital expenditure|Gross margin|We continue to)[^.?!]{30,}[.?!]/i)?.[0];
     const excerpt=explanation ? {speaker:'Amy Hood',text:explanation.split(/\s+/).slice(0,16).join(' ')+'…',url:transcript} : undefined;
     const questions=[...text.matchAll(/([A-Z][A-Z .-]{3,35}), (Morgan Stanley|Bernstein|Goldman Sachs|UBS|JPMorgan):/g)]
-      .slice(0,2).map(m=>({speaker:m[1].trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase())+' · '+m[2],url:transcript}));
+      .slice(0,2).map(m=>{
+        const speaker=m[1].trim().toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()),firm=m[2];
+        const anchor=[...callHtml.matchAll(/<(p|h[1-6]|a)\b[^>]*(?:id|name)=["']([A-Za-z][\w:.-]{0,100})["'][^>]*>([\s\S]*?)<\/\1>/gi)]
+          .find(a=>cleanText(a[3]).toUpperCase().startsWith(m[1].trim()+', '+firm.toUpperCase()+':'));
+        return {speaker,firm,...(anchor?{url:transcript+'#'+anchor[2],verifiedAnchor:true}:{})};
+      });
+    const dateText=text.match(/(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)[,\s]+([A-Za-z]+\s+\d{1,2},?\s+\d{4})/);
+    const date=dateText?Date.parse(dateText[1]+' UTC'):NaN;
+    const replay=/<iframe\b[^>]*src=["']([^"']+)["']/i.exec(callHtml);
+    const replayUrl=replay?publicUrl(replay[1],transcript):null;
     result.meetings.push({title:'FY'+year+' '+quarter+' 业绩电话会',kind:'业绩电话会',excerpt,questions,
+      ...(Number.isFinite(date)?{date:new Date(date).toISOString().slice(0,10)}:{}),
       materials:[{title:'官方文字稿与问答',url:transcript,source:'微软投资者关系',language:'英文',format:'网页'},
+        ...(replayUrl && new URL(replayUrl).hostname==='medius.microsoft.com'?[{title:'官方音频与回放',url:replayUrl,source:'微软投资者关系',format:'回放'}]:[]),
         ...result.reports.filter(r=>r.title==='业绩演示')]});
   }
   return result;
@@ -132,47 +144,21 @@ export async function pdd(period: FinancialPeriod) {
   return result;
 }
 
-type Announcement = {secCode:string;orgId?:string;announcementTitle:string;adjunctUrl:string;announcementTime:number};
-type CnInfo = {announcements?: Announcement[]};
-let chinaIssuers: Promise<{code:string;orgId:string}[]> | undefined;
-async function chinaIssuer(code:string) {
-  chinaIssuers ||= sourceJson<{stockList:{code:string;orgId:string}[]}>('https://www.cninfo.com.cn/new/data/szse_stock.json')
-    .then(value=>value.stockList).catch(error=>{chinaIssuers=undefined;throw error;});
-  return (await chinaIssuers).find(item=>item.code===code);
-}
 export async function chinaAnnouncements(stock: Instrument, period: FinancialPeriod) {
-  const result = empty(period.end);
-  const year=period.end.slice(0,4), quarter=Math.ceil(Number(period.end.slice(5,7))/3);
-  const end=new Date(Date.parse(period.end)+370*86400000).toISOString().slice(0,10);
-  const issuer=await chinaIssuer(stock.code);
-  if (!issuer) throw Error('ISSUER_MAPPING_UNAVAILABLE');
-  const query = (searchkey:string,category='')=>sourceJson<CnInfo>('https://www.cninfo.com.cn/new/hisAnnouncement/query', {
-    method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Referer':'https://www.cninfo.com.cn/'},
-    body:new URLSearchParams({stock:stock.code+','+issuer.orgId,tabName:'fulltext',column:stock.venue==='SH'?'sse':stock.venue==='BJ'?'':'szse',
-      pageSize:'30',pageNum:'1',searchkey,category,seDate:period.end+'~'+end,isHLtitle:'false'}),
-  });
-  const responses=await Promise.allSettled([query('','category_ndbg_szsh;category_bndbg_szsh;category_sjdbg_szsh;category_yjdbg_szsh;'),query('业绩说明会')]);
-  const announcements=responses.flatMap(r=>r.status==='fulfilled'&&Array.isArray(r.value.announcements)?r.value.announcements:[]);
-  if (responses.every(r=>r.status==='rejected')) throw Error('ANNOUNCEMENTS_UNAVAILABLE');
-  if (responses.some(r=>r.status==='rejected')) result.issues.push('部分公告暂未取到，可查看公司披露目录。');
-  const periodWord = quarter===4 ? /年度|年报/ : quarter===2 ? /半年度|半年报|中期/ : quarter===1 ? /一季度|第一季度/ : /三季度|第三季度/;
+  const result=empty(period.end),word=chinaPeriodWord(period.end);
+  if(!word)return result;
+  const to=new Date(Date.parse(period.end)+370*86400000).toISOString().slice(0,10);
+  const responses=await Promise.allSettled([chinaNotices(stock,period.end,to),chinaNotices(stock,period.end,to,'业绩说明会','')]);
+  if(responses.every(r=>r.status==='rejected'))throw Error('ANNOUNCEMENTS_UNAVAILABLE');
+  if(responses.some(r=>r.status==='rejected'))result.issues.push('部分公告暂未取到，可查看公司披露目录。');
   const seen=new Set<string>();
-  for (const item of announcements) {
-    const title=cleanText(item.announcementTitle).replace(/\s/g,'');
-    if (item.secCode!==stock.code || !title.includes(year) || !periodWord.test(title)) continue;
-    const url=publicUrl(item.adjunctUrl,'https://static.cninfo.com.cn/');
-    if (!url || !/^https:\/\/static\.cninfo\.com\.cn\/finalpage\//.test(url)) continue;
-    if(seen.has(url))continue;
-    seen.add(url);
-    const material={title,url,source:'巨潮资讯',language:'中文',format:'PDF',published:new Date(item.announcementTime).toISOString().slice(0,10)};
-    if (/业绩说明会/.test(title)) {
-      result.meetings.push({title,kind:'业绩说明会',materials:[material]});
-    } else if (/报告/.test(title) && !/董事|监事|审计|法律|独立|摘要|会计|问询|提示/.test(title)) {
-      result.reports.push(material);
-    }
+  for(const item of responses.flatMap(r=>r.status==='fulfilled'?r.value:[])) {
+    if(!item.title.includes(period.end.slice(0,4)) || !word.test(item.title) || seen.has(item.url))continue;
+    seen.add(item.url);
+    if(item.title.includes('业绩说明会'))result.meetings.push({title:item.title,kind:'业绩说明会',materials:[item]});
+    else if(reportTitle(item.title))result.reports.push(item);
   }
-  result.reports=result.reports.slice(0,6);
-  result.meetings=result.meetings.slice(0,5);
+  result.reports=result.reports.slice(0,6);result.meetings=result.meetings.slice(0,5);
   return result;
 }
 

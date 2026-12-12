@@ -14,11 +14,15 @@ import signal
 import sys
 import threading
 import time
+import hashlib
+import os
+import stat
+import uuid
 from pathlib import Path
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.parse import urlsplit
 from urllib.error import HTTPError
-from common import empty_quote, utcnow
+from common import empty_quote, utcnow, runtime_directory
 from futu_feed import FutuFeed
 
 
@@ -31,7 +35,7 @@ class Site:
     def __init__(self, config):
         url = config['site_url'].rstrip('/')
         parsed = urlsplit(url)
-        local = config.get('local_preview') is True and url == 'http://127.0.0.1:8787'
+        local = config.get('local_preview') is True and parsed.scheme == 'http' and parsed.hostname == '127.0.0.1' and bool(parsed.port)
         if not local and (parsed.scheme != 'https' or not parsed.hostname or not parsed.hostname.endswith('.chatgpt.site')):
             raise ValueError('Expected owner-private Sites HTTPS origin')
         if parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path:
@@ -43,13 +47,46 @@ class Site:
             raise ValueError('Missing scoped market credential')
         if not local and not self.token:
             raise ValueError('Missing service token')
+        self.collector_host = config.get('collector_host')
+        self.collector_token = config.get('collector_token')
+        self.collector_id = 'collector-' + uuid.uuid4().hex
+        self.authority, self.authority_until = None, 0
+        self.authority_lock = threading.RLock()
+        if self.collector_host is not None or self.collector_token is not None:
+            import re
+            if not isinstance(self.collector_host, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', self.collector_host) or not isinstance(self.collector_token, str) or not re.fullmatch(r'[a-f0-9]{64}', self.collector_token):
+                raise ValueError('Invalid collector host credential')
         self.opener = build_opener(NoRedirect())
 
+    def lease(self):
+        if not self.collector_host:
+            return None  # Legacy servers remain available until host fencing is configured.
+        with self.authority_lock:
+            if self.authority_until - time.time() * 1000 > 4000:
+                return self.authority
+            result = self._request('collector/work', {'collectorId': self.collector_id})
+            self.authority, self.authority_until = result['authority'], result['leaseUntil']
+            return self.authority
+
     def request(self, path, body=None):
-        if path not in ('manifest', 'quotes', 'benchmarks', 'watchlist'):
+        if path in ('watchlist', 'stock-kline/work', 'stock-kline/ingest') and not (body is not None and 'authority' in body and path != 'stock-kline/work'):
+            authority = self.lease()
+            if body is not None and authority is not None:
+                # Preserve the exact authority in retried batches. An expired
+                # lease must not make an earlier in-flight body writable again.
+                body.setdefault('authority', dict(authority))
+        return self._request(path, body)
+
+    def _request(self, path, body=None):
+        if path not in ('manifest', 'quotes', 'benchmarks', 'watchlist', 'stock-kline/work', 'stock-kline/ingest', 'collector/work'):
             raise ValueError('Unsupported collector operation')
         headers = {'Content-Type': 'application/json', 'User-Agent': 'PrivatePortfolioCollector/1'}
         headers['X-Fomo-Service-Token'] = self.market_token
+        if self.collector_host:
+            headers['X-Fomo-Collector-Host'] = self.collector_host
+            headers['X-Fomo-Collector-Token'] = self.collector_token
+            if self.authority is not None:
+                headers['X-Fomo-Collector-Authority'] = json.dumps(self.authority, separators=(',', ':'))
         if self.token:
             headers['OAI-Sites-Authorization'] = 'Bearer ' + self.token
         data = json.dumps(body, ensure_ascii=False, allow_nan=False).encode() if body is not None else None
@@ -58,16 +95,19 @@ class Site:
             return json.loads(response.read(2 * 1024 * 1024))
 
 
-def run(config, once=False):
+def run(config, once=False, holdings_only=False):
     site = Site(config)
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     from watchlist_feed import watchlist_loop
-    if once:
+    if once and not holdings_only:
         watchlist_loop(site, stop, once=True)
-    else:
-        threading.Thread(target=watchlist_loop, args=(site, stop), name='watchlist-snapshots', daemon=True).start()
+    elif not once:
+        from stock_kline_feed import stock_kline_loop
+        if not holdings_only:
+            threading.Thread(target=stock_kline_loop, args=(site, stop), name='stock-kline', daemon=True).start()
+            threading.Thread(target=watchlist_loop, args=(site, stop), name='watchlist-snapshots', daemon=True).start()
         from benchmark_feed import benchmark_loop
         threading.Thread(target=benchmark_loop, args=(site, stop), name='benchmark-history', daemon=True).start()
     feed, feed_stop, manifest = None, threading.Event(), None
@@ -137,24 +177,41 @@ if __name__ == '__main__':
     logging.disable(logging.CRITICAL)
     parser = argparse.ArgumentParser()
     parser.add_argument('--once', action='store_true', help='send one batch and close the OpenD connection')
-    parser.add_argument('--watchlist-only', action='store_true', help='poll only this site’s private watchlist')
+    roles = parser.add_mutually_exclusive_group()
+    roles.add_argument('--watchlist-only', action='store_true', help='poll this site’s watchlist and on-demand stock charts')
+    roles.add_argument('--holdings-only', action='store_true', help='retain holdings and benchmarks without migrated watchlist/chart duties')
+    parser.add_argument('--config', type=Path, help='owner-readable JSON configuration file for a managed service')
     args = parser.parse_args()
-    print('Ready for hidden JSON configuration on stdin', flush=True)
-    raw = getpass.getpass('') if sys.stdin.isatty() else sys.stdin.readline()
+    if args.config:
+        info = args.config.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
+            raise SystemExit('Configuration must be a regular file owned by this user with mode 0600 or 0400')
+        raw = args.config.read_text()
+    else:
+        print('Ready for hidden JSON configuration on stdin', flush=True)
+        raw = getpass.getpass('') if sys.stdin.isatty() else sys.stdin.read()
     config = json.loads(raw)
     del raw
-    if args.watchlist_only:
-        from watchlist_feed import watchlist_loop
-        stop = threading.Event()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, lambda *_: stop.set())
-        watchlist_loop(Site(config), stop, args.once)
-        sys.exit(0)
-    runtime = Path(__file__).resolve().parent.parent / 'private'
-    runtime.mkdir(mode=0o700, exist_ok=True)
-    lock = (runtime / 'market-collector.lock').open('a')
+    runtime = runtime_directory()
+    selected_site = Site(config)
+    role = 'holdings' if args.holdings_only else 'watchlist' if args.watchlist_only else 'all'
+    destination = hashlib.sha256((selected_site.url + ':' + (selected_site.collector_host or 'legacy') + ':' + role).encode()).hexdigest()[:16]
+    lock = (runtime / ('market-collector-' + destination + '.lock')).open('a')
     try:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        raise SystemExit('Another market collector is already running')
-    run(config, args.once)
+        raise SystemExit('Another market collector for this destination is already running')
+    if args.watchlist_only:
+        from watchlist_feed import watchlist_loop
+        from stock_kline_feed import stock_kline_loop
+        stop = threading.Event()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda *_: stop.set())
+        site = Site(config)
+        if args.once:
+            stock_kline_loop(site, stop, once=True)
+        else:
+            threading.Thread(target=stock_kline_loop, args=(site, stop), name='stock-kline', daemon=True).start()
+        watchlist_loop(site, stop, args.once)
+        sys.exit(0)
+    run(config, args.once, args.holdings_only)

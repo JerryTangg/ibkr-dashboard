@@ -1,0 +1,92 @@
+/* Data stays opaque, including the option disclosures mounted by Base UI. */
+@media (prefers-color-scheme: dark) {
+  .iphone.page-positions :is(.holdings-summary, .holdings-panel),
+  .iphone.page-options .options-summary {
+    background:var(--ph-bg);
+    border-color:var(--ph-line);
+  }
+  :is(.iphone.page-positions,.iphone.page-options) :is(.holdings-table,.options-table,.cash-balance-table,.currency-cash-table) :is(thead,thead th) {
+    background:var(--ph-surface);
+    color:var(--ph-muted);
+    border-color:var(--ph-line);
+  }
+  :is(.iphone.page-positions,.iphone.page-options) :is(.holdings-table,.options-table,.cash-balance-table,.currency-cash-table) :is(tbody th,td,tfoot th) {
+    background:inherit;
+    color:var(--ph-ink);
+    border-color:var(--ph-line);
+    box-shadow:none;
+  }
+  :is(.iphone.page-positions,.iphone.page-options) :is(.holdings-table,.options-table) tbody tr {
+    background:var(--ph-bg);
+    border-color:var(--ph-line);
+  }
+  :is(.iphone.page-positions,.iphone.page-options) :is(.holdings-table,.options-table) tr:is(:hover,:focus-visible,:active) {
+    background:var(--ph-surface);
+    outline-color:var(--ph-blue);
+  }
+  :is(.iphone.page-positions,.iphone.page-options) :is(.holdings-table,.options-table) td > small:not(.quote-live),
+  :is(.iphone.page-positions,.iphone.page-options) :is(.holding-arrow,.option-chevron) > svg,
+  :is(.iphone.page-positions,.iphone.page-options) :is(.empty,.holding-cell-label,.option-cell-label) {
+    color:var(--ph-muted);
+  }
+  :is(.iphone.page-positions,.iphone.page-options) :is(.holdings-table,.options-table) .quote-live {
+    color:var(--ph-gain);
+  }
+  :is(.iphone.page-positions,.iphone.page-options) .ui-segment .ui-segment-count {color:inherit;}
+
+  /* Holdings, quote metadata and currency balances. */
+  .iphone.page-positions .holdings-panel :is(.table-toolbar,.table-footer) {border-color:var(--ph-line);}
+  .iphone.page-positions :is(.holding-symbol strong,.holding-weight,.cash-balances-heading h2) {color:var(--ph-ink);}
+  .iphone.page-positions :is(.holdings-summary h2 span,.holding-currency,.holding-unit,.holding-sort svg,
+    .holdings-table .instrument > div > span,.holdings-filter-state,.table-footer > span,
+    .cash-balance-table tbody th small,.cash-balance-table tfoot th span,.cash-balances-empty) {color:var(--ph-muted);}
+  .iphone.page-positions :is(.holding-sort.is-sorted svg,.holding-sort:hover,.cash-balances-heading .ui-button,
+    .holdings-filter-state .ui-button) {color:var(--ph-blue);}
+
+  /* Option metrics and contracts. Global signed amounts keep their semantic colors. */
+  .iphone.page-options :is(.options-metric-value,.option-contract > strong) {color:var(--ph-ink);}
+  .iphone.page-options :is(.options-more,.options-base-currency,.options-sort,.option-ended-state,
+    .options-count,.ui-pagination-summary,.ui-pagination-gap,.ui-page-number) {color:var(--ph-muted);}
+  .iphone.page-options .ui-pagination {border-color:var(--ph-line);}
+  .iphone.page-options :is(.options-more:hover,.options-more[data-popup-open],.ui-page-number[aria-current="page"]) {
+    background:var(--ph-selected);
+    border-color:var(--ph-line);
+    color:var(--ph-blue);
+  }
+  .iphone.page-options :is(.earnings-trigger,.strike-distance-trigger,.put-reserve-close) {color:var(--ph-blue);}
+  .iphone.page-options .strike-distance-unavailable .strike-distance-trigger {color:var(--ph-muted);}
+
+  /* Put reserve and the native-currency comparison. A cash shortfall is a warning. */
+  .iphone.page-options :is(.put-reserve,.put-reserve-row,.put-reserve-heading h2,.currency-cash h3) {color:var(--ph-ink);}
+  .iphone.page-options :is(.put-reserve-total,.put-reserve-row:hover) {background:var(--ph-surface);}
+  .iphone.page-options :is(.put-reserve-heading p,.put-reserve-total span,.put-reserve-total small,
+    .put-reserve-list h3,.put-reserve-row small,.put-reserve-row svg,.put-reserve-empty,.currency-cash-label) {
+    color:var(--ph-muted);
+  }
+  .iphone.page-options :is(.put-reserve-total p,.put-reserve-issue,.put-reserve-amount .put-reserve-reason,
+    .currency-cash-negative,.currency-cash-issue) {color:var(--ph-warn);}
+
+  /* Summary and earnings open under body. Strike distance can also open in the table. */
+  body:has(.iphone.page-options) :is(.options-popover,.earnings-popover,.strike-distance-popover) {
+    background:var(--ph-surface);
+    color:var(--ph-ink);
+    border-color:var(--ph-line);
+    box-shadow:none;
+  }
+  body:has(.iphone.page-options) :is(.options-popover-heading > span,.options-breakdown dt,.options-popover-note,
+    .strike-distance-source,.strike-distance-method,.strike-distance-reason,.strike-distance-reload:disabled) {
+    color:var(--ph-muted);
+  }
+  body:has(.iphone.page-options) :is(.put-reserve-link,.strike-distance-reload:enabled) {color:var(--ph-blue);}
+  body:has(.iphone.page-options) :is(.options-summary-issue,.put-reserve-attention small) {color:var(--ph-warn);}
+  body:has(.iphone.page-options) .put-reserve-attention li {border-color:var(--ph-warn);}
+
+  /* The same earnings evidence appears in both holdings and option details. */
+  body:has(.iphone.page-positions,.iphone.page-options) :is(.contract-earnings,.earnings-popover)
+    :is(.earnings-zone,.earnings-release-time,.earnings-reason,.earnings-checked,.earnings-pending,
+      .earnings-last-known > p:first-child,.contract-earnings-heading button:disabled) {color:var(--ph-muted);}
+  body:has(.iphone.page-positions,.iphone.page-options) :is(.earnings-source,.contract-earnings-heading button:enabled) {
+    color:var(--ph-blue);
+  }
+  body:has(.iphone.page-positions,.iphone.page-options) .earnings-last-known {border-color:var(--ph-line);}
+}

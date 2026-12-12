@@ -1,0 +1,1 @@
+ALTER TABLE `snapshots` ADD `object_hash` text;

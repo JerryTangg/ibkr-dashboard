@@ -13,7 +13,7 @@ test('import publication checks the starting snapshot, connection and unique lea
     d1Databases:['DB'],r2Buckets:['BUCKET']});
   try {
     const db = await mf.getD1Database('DB'), bucket = await mf.getR2Bucket('BUCKET');
-    for (const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views']) {
+    for (const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views','0008_snapshot_integrity']) {
       const sql = await readFile('drizzle/'+file+'.sql','utf8');
       await db.batch(sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
     }

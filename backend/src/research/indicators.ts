@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type {Instrument} from '../watchlist/types';
 import type {FinancialIndicator, FinancialPeriod, IndicatorReading} from './types';
+import {comparison, priorPeriod} from './periods';
 
 export type MainlandIndicatorRow = {
   REPORT_DATE: string; CURRENCY: string; REPORT_TYPE: string;
@@ -12,7 +13,7 @@ const profit = 'profitability';
 const definitions: FinancialIndicator[] = [
   {id:'grossMargin', group:profit, label:'毛利率', unit:'percent', formula:'同一期合并毛利 ÷ 营业收入。'},
   {id:'roe', group:profit, label:'净资产收益率 ROE', unit:'percent', formula:'归母净利润 ÷ 期初、期末归母股东权益的平均值。按所选期间计算，单季不年化。'},
-  {id:'weightedRoe', group:profit, label:'加权平均 ROE', unit:'percent', formula:'取披露期加权平均净资产收益率。单季与年初累计分别列示。'},
+  {id:'weightedRoe', group:profit, label:'加权平均 ROE', unit:'percent', formula:'公司披露的加权平均净资产收益率。'},
   {id:'operatingMargin', group:profit, label:'营业利润率', unit:'percent', formula:'同一期营业利润 ÷ 营业收入。'},
   {id:'netMargin', group:profit, label:'净利率', unit:'percent', formula:'同一期合并净利润 ÷ 营业收入，包含少数股东损益。'},
   {id:'roa', group:profit, label:'总资产收益率 ROA', unit:'percent', formula:'合并净利润 ÷ 期初、期末总资产的平均值。按所选期间计算。'},
@@ -47,17 +48,6 @@ function growth(current: Input, prior: Input) {
   if (current === undefined || prior === undefined) return read(undefined,'缺少上年同期可比数据');
   return ratio(current.minus(prior),prior);
 }
-const duration = (p: FinancialPeriod) => Date.parse(p.end) - Date.parse(p.start);
-function priorYear(period: FinancialPeriod, periods: FinancialPeriod[]) {
-  // A 52/53-week fiscal year may end on a different calendar day.
-  const expected = new Date(period.end);
-  expected.setUTCFullYear(expected.getUTCFullYear() - 1);
-  const candidates = periods.filter(p=>p.mode === period.mode && p.standard === period.standard &&
-    p.currency === period.currency && Math.abs(Date.parse(p.end) - expected.getTime()) <= 8*day &&
-    Math.abs(duration(p) - duration(period)) <= 8*day);
-  return candidates.length === 1 ? candidates[0] : undefined;
-}
-
 function periodValues(stock: Instrument, p: FinancialPeriod, opening: FinancialPeriod | undefined,
   prior: FinancialPeriod | undefined, disclosed: MainlandIndicatorRow | undefined, bank:boolean) {
   const revenue = amount(p,'revenue'), cost = amount(p,'cost');
@@ -85,7 +75,8 @@ function periodValues(stock: Instrument, p: FinancialPeriod, opening: FinancialP
     assetTurnover:ratio(revenue,avgAssets,1,'缺少营业收入或同口径期初、期末资产'),
     debtRatio:ratio(amount(p,'liabilities'),assets), currentRatio:ratio(amount(p,'currentAssets'),amount(p,'currentLiabilities'),1),
   };
-  if (stock.market === 'CN') values.weightedRoe = original(disclosed?.ROEJQ);
+  if (stock.market === 'CN') values.weightedRoe = {...original(disclosed?.ROEJQ),
+    ...(!fitsDisclosure ? {reason:p.mode==='quarterly'?'当前数据源尚未收录本季加权 ROE':'当前数据源尚未收录本期加权 ROE'} : {})};
   if (bank) values.netInterestMargin = original(disclosed?.NET_INTEREST_MARGIN);
   const operands: Record<string, [string, Input][]> = {
     grossMargin:[['毛利',gross],['营业收入',revenue]],
@@ -103,7 +94,7 @@ function periodValues(stock: Instrument, p: FinancialPeriod, opening: FinancialP
 export function attachIndicators(stock: Instrument, periods: FinancialPeriod[], mainland: MainlandIndicatorRow[]) {
   const byEnd = new Map(periods.map(p=>[[p.end,p.currency,p.standard].join('|'),p]));
   const releases = new Map(mainland.map(row=>[[row.REPORT_DATE.slice(0,10),row.CURRENCY].join('|'),row]));
-  const previous = new Map(periods.map(p=>[p.id,priorYear(p,periods)]));
+  const previous = new Map(periods.map(p=>[p.id,priorPeriod(p,periods)]));
   const bank = stock.market==='CN' && mainland.some(r=>r.NET_INTEREST_MARGIN != null);
   for (const period of periods) {
     const before = new Date(Date.parse(period.start) - day).toISOString().slice(0,10);
@@ -113,16 +104,30 @@ export function attachIndicators(stock: Instrument, periods: FinancialPeriod[], 
   const indicators = definitions.filter(m=>m.id === 'weightedRoe' ? stock.market === 'CN' :
     m.id === 'grossMargin' ? !bank : m.id !== 'netInterestMargin' || bank)
     .map(m=>m.id === 'freeCash' && stock.market === 'CN' ? {...m,formula:'经营现金流减购建固定资产、无形资产和其他长期资产支付的现金。'} : m);
+  attachComparisons(periods,indicators);
+  return indicators;
+}
+
+export function attachComparisons(periods:FinancialPeriod[], indicators:FinancialIndicator[]) {
   for (const period of periods) {
-    const prior = previous.get(period.id);
+    const prior = priorPeriod(period,periods);
     for (const metric of indicators) {
       const current = period.indicatorValues?.[metric.id], base = prior?.indicatorValues?.[metric.id]?.value;
-      if (current?.value == null || base == null) continue;
+      if (!current) continue;
+      current.change=null;
+      current.comparison=comparison(prior,base,current.value==null?'本期数值尚未收录，无法计算同比':
+        metric.unit==='amount' && base!=null && new Decimal(base).lte(0)?'上年同期基数为零或负数，同比增速不适用':undefined);
+      const baseSource=prior?.indicatorValues?.[metric.id]?.source;
+      if (baseSource) current.comparison.source=baseSource;
+      const comparisonNote=current.comparisonNote||current.source?.comparisonNote;
+      if(metric.id==='weightedRoe' && comparisonNote) {
+        current.comparison={...current.comparison,comparable:false,reason:comparisonNote};
+      }
+      if (!current.comparison.comparable || current.value==null || base==null) continue;
       const difference = new Decimal(current.value).minus(base);
       current.change = metric.unit === 'amount'
         ? new Decimal(base).gt(0) ? difference.div(base).mul(100).toFixed(2) : null
         : difference.toFixed(2);
     }
   }
-  return indicators;
 }

@@ -1,6 +1,6 @@
+'use client';
 import type {CashData} from '@backend/ledger-view-types';
 import type {PageReader} from '../data/page-reader';
-'use client';
 import {useState,useEffect} from 'react';
 import {ArrowDownLeft, ArrowLeft, ArrowUpRight, Clock3, RotateCcw} from 'lucide-react';
 import {dec, money, signed, date, color, typeName, Empty} from '../shared/ui';
@@ -26,9 +26,9 @@ function CashSettlementDetails({data}: {data: CashData}) {
     </div></details>;
 }
 
-export function CashTransactions({snapshotId,reader,onChanged,onBack,origin}: {snapshotId:string;reader:PageReader;onChanged:()=>Promise<void>;onBack:()=>void;origin:'overview'|'positions'}) {
+export function CashTransactions({snapshotId,reader,onChanged,onBack,origin}: {snapshotId:string;reader:PageReader;onChanged:()=>Promise<void>;onBack:()=>void;origin:'overview'|'positions'|'more'}) {
   return <div className="cash-transactions">
-    <div className="cash-transactions-back"><Button variant="ghost" size="small" onClick={onBack}><ArrowLeft size={15}/>{origin==='positions'?'返回持仓':'返回总览'}</Button></div>
+    <div className="cash-transactions-back"><Button variant="ghost" size="small" onClick={onBack}><ArrowLeft size={15}/>{origin==='positions'?'返回持仓':origin==='more'?'返回更多':'返回总览'}</Button></div>
     <CashActivity snapshotId={snapshotId} reader={reader} onChanged={onChanged}/>
   </div>;
 }
@@ -62,12 +62,18 @@ function CashActivity({snapshotId,reader,onChanged}: {snapshotId:string;reader:P
       </div>
       {hasFilters && <div className="cash-filter-summary"><span>当前筛选：{ccy} · {typeName[type] || type}</span>
         <Button variant="ghost" size="small" onClick={clearFilters}><RotateCcw size={13}/>清除筛选</Button></div>}
-      <div className="table-scroll"><table aria-label="资金流水"><thead><tr><th>日期</th><th>类型 / 标的</th><th>币种</th><th>金额</th><th>结算日</th><th>来源标识</th></tr></thead>
-        <tbody>{rows.map((event, i) => <tr key={`${event.transactionID}-${event.currency}-${i}`}>
-          <td>{date(event.date)}</td>
-          <td><div className="cash-event"><span className={`event-icon ${dec(event.amount).gte(0) ? 'in' : 'out'}`}>{dec(event.amount).gte(0) ? <ArrowDownLeft size={16}/> : <ArrowUpRight size={16}/>}</span><div><strong>{typeName[event.type] || event.type}</strong>{event.symbol && <small>{event.symbol}</small>}</div></div></td>
-          <td><span className="currency-label">{event.currency}</span></td><td className={color(event.amount)}>{signed(event.amount)}</td>
-          <td>{date(event.settleDate || event.date)}</td><td className="source-id">{event.transactionID}</td>
+      <div className="table-scroll"><table aria-label="资金流水" className="cash-ledger-table" role="table">
+        <thead role="rowgroup"><tr role="row">
+          <th scope="col">日期</th><th scope="col">类型 / 标的</th><th scope="col">币种</th>
+          <th scope="col">金额</th><th scope="col">结算日</th><th scope="col">来源标识</th>
+        </tr></thead>
+        <tbody role="rowgroup">{rows.map((event, i) => <tr role="row" key={`${event.transactionID}-${event.currency}-${i}`}>
+          <td role="cell" className="cash-date"><span className="cash-cell-label" aria-hidden="true">发生</span>{date(event.date)}</td>
+          <td role="cell" className="cash-kind"><div className="cash-event"><span className={`event-icon ${dec(event.amount).gte(0) ? 'in' : 'out'}`} aria-hidden="true">{dec(event.amount).gte(0) ? <ArrowDownLeft size={16}/> : <ArrowUpRight size={16}/>}</span><div><strong>{typeName[event.type] || event.type}</strong>{event.symbol && <small>{event.symbol}</small>}</div></div></td>
+          <td role="cell" className="cash-currency"><span className="currency-label">{event.currency}</span></td>
+          <td role="cell" className={`cash-amount ${color(event.amount)}`}>{signed(event.amount)}</td>
+          <td role="cell" className="cash-settled"><span className="cash-cell-label" aria-hidden="true">结算</span>{date(event.settleDate || event.date)}</td>
+          <td role="cell" className="source-id"><span className="cash-cell-label" aria-hidden="true">来源</span>{event.transactionID}</td>
         </tr>)}</tbody>
       </table>{!rows.length && <Empty>没有符合条件的资金流水</Empty>}</div>
       <Pagination label="资金流水分页" page={currentPage} total={data.total} pageSize={20} onPageChange={setPage}/>

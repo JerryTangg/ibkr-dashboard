@@ -1,4 +1,5 @@
 .detail-drawer .detail-info strong { font-size: 13px; color: #344560; font-variant-numeric: tabular-nums; }
+.detail-drawer .drawer-instrument > div { min-width: 0; overflow-wrap: anywhere; }
 .detail-drawer .detail-info .positive { color: var(--green); }
 .detail-drawer .detail-info .negative { color: var(--red); }
 .detail-drawer .detail-asof { font-size: 11px; color: #7b89a0; margin-top: 8px; }

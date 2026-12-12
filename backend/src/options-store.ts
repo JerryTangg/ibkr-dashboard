@@ -1,6 +1,6 @@
 import {env} from 'cloudflare:workers';
 import type {Row, Snapshot} from './accounting';
-import {bindings} from './store';
+import {bindings} from './storage/bindings';
 import {summarizeOptions, type OptionsSummary} from './options-summary';
 import {readOptionSource} from './options-source';
 import type {PositionAverageCosts} from './position-average-cost';
@@ -41,6 +41,12 @@ export async function optionsSummary(current: {id: string; data: Snapshot}, aver
     const result = summarizeOptions(data, preference.split(','), [], [], averageCosts);
     result.cash.issue = error instanceof Error ? error.message : '现金明细暂不可读取';
     result.cash.remaining = null;
+    result.cash.currencyComparison = null;
+    // A source read failure cannot establish that individual instruments lack metadata.
+    if (result.cash.reserveRows?.length) {
+      result.cash.reserveRows = null;
+      result.cash.putReserve = null;
+    }
     return result;
   }
 }

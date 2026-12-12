@@ -1,22 +1,25 @@
 import DecimalJs from 'decimal.js';
 import {externalNetFlow, flowMatches, FlowError, isKnownCashType} from './external-flow';
 import {XMLParser, XMLValidator} from 'fast-xml-parser';
-import {AccountingError, sha256, type Row, type Day} from './accounting';
+import {AccountingError, type Row, type Day} from './accounting';
+import {sha256} from './storage/hash';
 import {calendarDay, dateAt} from './performance-dates';
 import {summarizePerformance} from './performance';
+import {validateDailyRows, dailyTwr, sourceDate, effectiveFxDate} from './daily-validation';
 
 const D = DecimalJs.clone({precision: 40, rounding: DecimalJs.ROUND_HALF_EVEN});
-export const REPORT_VIEW_VERSION = 4;
+export const REPORT_VIEW_VERSION = 6;
 export type ReportRange = {from: string; to: string};
 export const REPORT_SECTIONS = ['summary', 'positions', 'trades', 'cash', 'income', 'other'] as const;
 export type ReportSection = typeof REPORT_SECTIONS[number];
 export type ReportRow = {id: string; section: ReportSection; date: string; type: string; symbol: string; currency: string; fields: Row; sourceSection: string; statement: number};
 export type ReportPoint = {date: string; nav: string | null; twr: string | null; mwr: string | null};
-export type ReportOverview = {currency: string; opening: string | null; ending: string | null; profit: string | null; netFlow: string | null;
-  twr: string | null; mwr: string | null; points: ReportPoint[]; issue: string | null;
+export type ReportOverview = {currency: string; opening: string | null; openingDate?: string; openingBasis?: 'previous-valuation' | 'previous-calendar-day'; ending: string | null; profit: string | null; netFlow: string | null;
+  twr: string | null; mwr: string | null; points: ReportPoint[]; issue: string | null; issueCode?: string | null;
+  valuations?: {date: string; opening: string; nav: string; netFlow: string; dailyTwr: string}[];
   income: {key: string; label: string; amount: string | null; issue: string | null}[]};
 export type ReadableReport = {version: typeof REPORT_VIEW_VERSION; hash: string; requested: ReportRange; coverage: ReportRange | null; account: string; currency: string;
-  issues: string[]; sections: {id: ReportSection; available: boolean; count: number}[]; rows: ReportRow[]; overview: ReportOverview};
+  issues: string[]; issueCodes?:string[]; sections: {id: ReportSection; available: boolean; count: number}[]; rows: ReportRow[]; overview: ReportOverview};
 export type ReportMetadata = Omit<ReadableReport, 'rows'>;
 const list = <T>(value: T | T[] | undefined): T[] => value === undefined || value === null || value === '' ? [] : Array.isArray(value) ? value : [value];
 const fields = (node: unknown): Row => Object.fromEntries(Object.entries((node && typeof node === 'object' ? node : {}) as Record<string, unknown>)
@@ -43,6 +46,15 @@ function safeXml(text: string, byteLength: number) {
   }
   if (XMLValidator.validate(text) !== true || !/^\s*(?:<\?xml[^>]*>\s*)?<FlexQueryResponse[\s>]/.test(text)) throw new AccountingError('INVALID_REPORT_XML', '未收到有效的 Flex XML 报表');
 }
+// Internal identity only. Masked account suffixes cannot authorize auto-selection.
+export async function reportAccountHash(text: string): Promise<string> {
+  safeXml(text, new TextEncoder().encode(text).byteLength);
+  const root = new XMLParser({ignoreAttributes: false, attributeNamePrefix: '', parseAttributeValue: false, parseTagValue: false}).parse(text).FlexQueryResponse;
+  const statements = list<Record<string, any>>(root?.FlexStatements?.FlexStatement);
+  const accounts = new Set(statements.map(s => String(s.accountId || '')));
+  if (!statements.length || accounts.size !== 1 || accounts.has('')) throw new AccountingError('REPORT_ACCOUNT_SCOPE', '无法确认报表账户归属');
+  return sha256(new TextEncoder().encode([...accounts][0]));
+}
 const config: Record<string, {section: ReportSection; tag?: string}> = {
   AccountInformation: {section: 'summary'}, ChangeInNAV: {section: 'summary'}, EquitySummaryInBase: {section: 'summary', tag: 'EquitySummaryByReportDateInBase'},
   OpenPositions: {section: 'positions', tag: 'OpenPosition'}, Trades: {section: 'trades', tag: 'Trade'}, CashReport: {section: 'cash', tag: 'CashReportCurrency'},
@@ -63,7 +75,7 @@ export async function readReportXml(text: string, requested: ReportRange): Promi
   if (accounts.size !== 1 || accounts.has('')) throw new AccountingError('REPORT_ACCOUNT_SCOPE', '首版仅支持一份单账户报表');
   const currencies = new Set(statements.map(s => String(s.AccountInformation?.currency || '')));
   const currency = currencies.size === 1 ? [...currencies][0] : '';
-  const issues: string[] = [], rows: ReportRow[] = [], available = new Set<ReportSection>();
+  const issues: string[] = [], issueCodes:string[]=[], rows: ReportRow[] = [], available = new Set<ReportSection>();
   const dates: ReportRange[] = [], daily: Record<string, any>[] = [], seen = new Map<string, Row>();
   const balanceDate = statements.reduce<string>((last, s) => s.toDate <= requested.to && s.toDate > last ? s.toDate : last, '');
   let duplicateConflict = false;
@@ -71,6 +83,11 @@ export async function readReportXml(text: string, requested: ReportRange): Promi
     try {calendarDay(s.fromDate); calendarDay(s.toDate); if (s.fromDate > s.toDate) throw Error();}
     catch {throw new AccountingError('REPORT_DATE', '报表日期无效，原文件已保留');}
     dates.push({from: s.fromDate, to: s.toDate});
+    try {validateDailyRows(s, s.toDate);} catch (error) {
+      if (!(error instanceof AccountingError)) throw error;
+      issues.push(error.code + ': ' + error.message);
+      issueCodes.push(error.code);
+    }
     if (s.fromDate < requested.from && s.fromDate !== s.toDate || s.toDate > requested.to && s.fromDate !== s.toDate) issues.push('返回报表超出所选期间，请按实际报表日期核查');
     if (s.fromDate === s.toDate && s.toDate >= requested.from && s.toDate <= requested.to) daily.push(s);
     for (const [sectionName, node] of Object.entries(s)) {
@@ -81,6 +98,8 @@ export async function readReportXml(text: string, requested: ReportRange): Promi
       if ((sectionName === 'OpenPositions' || sectionName === 'CashReport') && s.toDate !== balanceDate) continue;
       const add = (raw: unknown, tag: string) => {
         const f = fields(raw); if (!Object.keys(f).length) return;
+        try {for (const key of ['reportDate', 'tradeDate', 'settleDate', 'settleDateTarget']) if (f[key]) calendarDay(f[key]);if(f.date)sourceDate(f.date);if(f.dateTime)sourceDate(f.dateTime);}
+        catch {throw new AccountingError('REPORT_DATE', '报表记录日期无效，原文件已保留');}
         const kind = sectionName === 'Trades' ? f.buySell || f.transactionType || tag : f.type || f.transactionType || tag;
         const target = sectionName === 'CashTransactions' && incomeTypes.test(kind) ? 'income' : section;
         available.add(target);
@@ -133,15 +152,16 @@ export async function readReportXml(text: string, requested: ReportRange): Promi
   // Stable sort preserves the assigned numeric row order within a report date.
   rows.sort((a, b) => b.date.localeCompare(a.date));
   const overview = summarizeReport(daily, requested, currency, rows, issues, statements.every(s => 'CashTransactions' in s && 'Trades' in s));
-  if (overview.ending === null) {
+  if(issueCodes.length)overview.issueCode=issueCodes[0];
+  if (overview.ending === null && !issues.some(issue => /^DAILY_ROW_/.test(issue))) {
     const last = statements.filter(s => s.toDate <= requested.to && s.toDate >= requested.from).sort((a, b) => a.toDate.localeCompare(b.toDate)).at(-1);
     overview.ending = num(last?.ChangeInNAV?.endingValue);
   }
-  return {version: REPORT_VIEW_VERSION, hash, requested, coverage, account: '••••' + [...accounts][0].slice(-4), currency, issues,
+  return {version: REPORT_VIEW_VERSION, hash, requested, coverage, account: '••••' + [...accounts][0].slice(-4), currency, issues,issueCodes,
     sections: REPORT_SECTIONS.map(id => ({id, available: available.has(id), count: rows.filter(row => row.section === id).length})), rows, overview};
 }
 function summarizeReport(statements: Record<string, any>[], range: ReportRange, currency: string, rows: ReportRow[], issues: string[], incomeComplete: boolean): ReportOverview {
-  const result: ReportOverview = {currency, opening: null, ending: null, profit: null, netFlow: null, twr: null, mwr: null, points: [], issue: null, income: []};
+  const result: ReportOverview = {currency, opening: null, openingDate: dateAt(calendarDay(range.from) - 1), openingBasis: 'previous-calendar-day', ending: null, profit: null, netFlow: null, twr: null, mwr: null, points: [], valuations: [], issue: null, income: []};
   const ordered = statements.slice().sort((a, b) => a.toDate.localeCompare(b.toDate));
   let incomeFlowIssue: string | null = rows.some(row => row.sourceSection === 'CashTransactions' && !isKnownCashType(row.type))
     ? '现金流水类型尚未核验' : null;
@@ -167,8 +187,7 @@ function summarizeReport(statements: Record<string, any>[], range: ReportRange, 
         flowIssue = (error as Error).message;
         if(error instanceof FlowError && ['UNKNOWN_CASH_TYPE','DUPLICATE_CASH','CASH_REPORT_DATE'].includes(error.code)) incomeFlowIssue = flowIssue;
       }
-      const rate = amount(s.ChangeInNAV?.twr);
-      if (rate.lt(-100)) throw Error('日收益率无效');
+      const rate = dailyTwr(s.ChangeInNAV?.twr);
       if (previous !== null && !previous.eq(start)) throw Error('日报净资产衔接不一致');
       const eq = list<Row>(s.EquitySummaryInBase?.EquitySummaryByReportDateInBase).find(r => r.reportDate === s.toDate);
       if (!eq || !amount(eq.total).eq(end) || num(eq.dividendAccruals) === null || num(eq.interestAccruals) === null) throw Error('缺少完整的净资产及应计余额');
@@ -178,6 +197,7 @@ function summarizeReport(statements: Record<string, any>[], range: ReportRange, 
       if (previous === null) result.opening = start.toFixed();
       previous = end; flow = flow.plus(net); twr = twr.times(rate.div(100).plus(1));
       days.push({date: s.toDate, nav: end.toFixed(), netFlow: net.toFixed()} as Day);
+      result.valuations!.push({date: s.toDate, opening: start.toFixed(), nav: end.toFixed(), netFlow: net.toFixed(), dailyTwr: rate.toFixed()});
       result.points.push({date: s.toDate, nav: end.toFixed(), twr: twr.minus(1).times(100).toFixed(), mwr: null});
     }
     const dietz = summarizePerformance({status: 'passed', days}, result.opening, dateAt(calendarDay(range.from) - 1));
@@ -191,10 +211,12 @@ function summarizeReport(statements: Record<string, any>[], range: ReportRange, 
     result.points.unshift({date: dateAt(calendarDay(range.from) - 1), nav: result.opening, twr: '0', mwr: !flowIssue && amount(result.opening).gt(0) ? '0' : null});
   } catch (e) {
     result.issue = (e as Error).message;
+    result.issueCode = e instanceof AccountingError ? e.code : null;
     result.opening = result.profit = result.netFlow = result.twr = result.mwr = null;
     result.points = [];
+    result.valuations = [];
     // A broker's period ending NAV can still be read without complete history.
-    const last = ordered.at(-1); result.ending = num(last?.ChangeInNAV?.endingValue);
+    const last = ordered.at(-1); result.ending = issues.some(issue => /^DAILY_ROW_/.test(issue)) ? null : num(last?.ChangeInNAV?.endingValue);
   }
   const categories = [{key: 'dividend', label: '股息', test: /Dividend|Payment In Lieu/i}, {key: 'interest', label: '利息', test: /Interest/i},
     {key: 'fee', label: '佣金与费用', test: /Fee/i}, {key: 'tax', label: '预扣税', test: /Tax/i}];
@@ -215,9 +237,12 @@ function summarizeReport(statements: Record<string, any>[], range: ReportRange, 
         if (commission.isZero()) continue;
         let fx = new D(1);
         if (row.fields.ibCommissionCurrency !== currency) {
+          if (!row.fields.ibCommissionCurrency) throw Error('缺少佣金币种');
           const statement = statements.find(s => s.toDate === row.date);
-          const rate = list<Row>(statement?.ConversionRates?.ConversionRate).find(r => r.fromCurrency === row.fields.ibCommissionCurrency && r.toCurrency === currency);
-          fx = amount(rate?.rate); if (fx.lte(0)) throw Error('缺少佣金币种的有效汇率');
+          const rates = list<Row>(statement?.ConversionRates?.ConversionRate).filter(r => r.fromCurrency === row.fields.ibCommissionCurrency &&
+            r.toCurrency === currency && effectiveFxDate(r, row.date) === row.date);
+          if (rates.length !== 1) throw Error('无法确认佣金币种在成交报告日的唯一汇率');
+          fx = amount(rates[0].rate); if (fx.lte(0)) throw Error('缺少佣金币种的有效汇率');
         }
         value = value.plus(commission.times(fx));
       }

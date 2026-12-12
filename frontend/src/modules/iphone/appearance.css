@@ -1,0 +1,58 @@
+/* Base UI mounts menus beside #root. Keep their palette on the body while
+   an iPhone dashboard is mounted, including transitions between subpages. */
+body:has(.iphone,.iphone-access) {
+  --ph-bg:#fff; --ph-ink:#0c1020; --ph-muted:#505566; --ph-line:#e1e4ec;
+  --ph-blue:#2645e5; --ph-gain:#008344; --ph-loss:#bf3446; --ph-side:21px;
+  --ph-control:#ffffffcf; --ph-edge:#e8ebf2;
+  --ph-surface:#f6f7fb; --ph-selected:#e9eeff; --ph-warn:#93530e;
+}
+@media (prefers-color-scheme: dark) {
+  body:has(.iphone,.iphone-access) {
+    color-scheme:dark;
+    --ph-ink:#f6f7fb; --ph-muted:#b7bdcf; --ph-line:#333848; --ph-bg:#0e1016;
+    --ph-gain:#61e99e; --ph-loss:#ff8186; --ph-blue:#879dff;
+    --ph-control:#262936ed; --ph-edge:#404556; --ph-warn:#f5bf7b;
+    --ph-surface:#191d27; --ph-selected:#232d4c;
+    --ink:var(--ph-ink); --muted:var(--ph-muted); --line:var(--ph-line);
+    --green:var(--ph-gain); --red:var(--ph-loss);
+    --blue:var(--ph-blue); --blue-light:var(--ph-selected);
+    --surface:var(--ph-surface); --canvas:var(--ph-bg);
+    --control-border:var(--ph-edge); --control-hover-border:var(--ph-blue);
+    --control-ink:var(--ph-ink); --control-muted:var(--ph-muted); --control-focus:var(--ph-blue);
+    background:var(--ph-bg); color:var(--ph-ink);
+
+    & .phone-apple {filter:invert(1);}
+    & .iphone .workspace footer {color:var(--ph-muted);border-color:var(--ph-line);}
+    & .skip-link {color:var(--ph-blue);background:var(--ph-bg);}
+    & .panel {background:var(--ph-bg);border-color:var(--ph-line);box-shadow:none;}
+    & :is(.panel-heading,.table-toolbar,.table-footer,.ui-pagination) {border-color:var(--ph-line);}
+    & :is(.panel-heading p,.table-toolbar p,.ui-pagination-summary,.table-footer,.table-footer>span,.loading,.empty,.info-note) {
+      color:var(--ph-muted);
+    }
+    & :is(.empty-start h2,.panel-heading h2) {color:var(--ph-ink);}
+    & .alert {background:var(--ph-surface);border-color:var(--ph-line);}
+    & .alert.error {color:var(--ph-loss);}
+    & .alert.success {color:var(--ph-gain);}
+    & .ui-button--secondary {background:var(--ph-surface);box-shadow:none;}
+    & .ui-button--ghost {color:var(--ph-blue);}
+    & .ui-button--danger {background:var(--ph-surface);color:var(--ph-loss);border-color:var(--ph-edge);}
+    & :is(.ui-button--ghost,.ui-button--secondary,.ui-button--danger):hover:not(:disabled) {
+      background:var(--ph-selected);border-color:var(--ph-edge);
+    }
+    & :is(.ui-search,.wl-input,.ui-input,.filter-select-trigger) {
+      color:var(--ph-ink);background:var(--ph-surface);border-color:var(--ph-edge);box-shadow:none;
+    }
+    & :is(.ui-search-clear,.filter-select-chevron,.filter-select-description) {color:var(--ph-muted);}
+    & :is(.filter-select-trigger,.ui-search,.ui-input):is(:hover,:focus-within,[data-popup-open]) {
+      border-color:var(--ph-blue);
+    }
+    & .filter-select-trigger[data-active=true] {background:var(--ph-selected);color:var(--ph-blue);}
+    & .filter-select-content {background:var(--ph-surface);border-color:var(--ph-edge);box-shadow:none;}
+    & .filter-select-option {color:var(--ph-ink);min-height:44px;}
+    & .filter-select-option:is([data-highlighted],[data-selected]) {color:var(--ph-ink);background:var(--ph-selected);}
+    & .filter-select-check {color:var(--ph-blue);}
+    & .filter-select-scroll {background:var(--ph-surface);color:var(--ph-muted);}
+    & .drawer-backdrop {background:#0008;}
+    & .detail-drawer .trade-event::before {background:var(--ph-line);}
+  }
+}

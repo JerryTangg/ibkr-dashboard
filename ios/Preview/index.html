@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fomo · iPhone 交互预览（模拟数据）</title>
+<link rel="icon" href="/brand/fomo.png">
+<style>
+* {box-sizing:border-box}
+body {
+  margin:0; display:flex; flex-direction:column; height:100dvh; background:#eef2f9;
+  font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; color:#18203b;
+}
+button {
+  font:inherit; cursor:pointer; color:inherit; appearance:none; border:none; background:transparent;
+  padding:0; -webkit-tap-highlight-color:transparent;
+}
+button:focus-visible {outline:2px solid #485fde; outline-offset:-2px}
+aside {position:absolute; top:28px; left:32px; z-index:1; display:grid; gap:10px}
+aside h1 {font-size:16px; font-weight:610; margin:0; letter-spacing:-.2px}
+aside p {color:#556381; font-size:13px; margin:0 0 8px}
+aside div {display:flex; gap:1px; border-radius:50px; padding:3px; background:#dce3f0}
+aside button {padding:8px 11px; flex:1 0 auto; border-radius:40px; color:#414d69; font-size:13px}
+aside button[aria-pressed=true] {background:white; color:#1a2542; box-shadow:0 2px 4px #29305710; font-weight:600}
+aside small {color:#536079; font-size:12px; text-align:center}
+aside select {font:inherit;font-size:13px;color:#243452;background:#fff;border:1px solid #c4cde1;
+  padding:8px 12px;border-radius:14px;min-height:36px;cursor:pointer}
+aside select:focus-visible {outline:2px solid #485fde;outline-offset:2px}
+.stage {display:flex; align-items:center; justify-content:center; flex:1; min-height:0; overflow:hidden; padding:22px}
+.stage.actual {overflow:auto; align-items:flex-start; justify-content:flex-start}
+.stage.actual main {margin:auto; transform:none}
+main {
+  --surface:#fff; --bar:#f6f6f8f5; --tab:#25272c; --active:#1f3dde; --lens:#e8edff;
+  --rim:#e3e5ea; --shine:#fff; --shade:#24305120;
+  display:flex; flex:none; flex-direction:column; background:var(--surface); width:390px; height:844px;
+  transform:scale(var(--fit,1)); box-shadow:0 0 0 6px #192032,0 0 0 8px #acb3c2,0 25px 68px #203e6f30;
+  border-radius:40px; overflow:hidden; position:relative;
+}
+main[data-theme=dark] {
+  --surface:#0e1016; --bar:#1e222df5; --tab:#f5f6fa; --active:#8ab3ff; --lens:#27344e;
+  --rim:#57617a; --shine:#e8f2ff80; --shade:#0008;
+}
+iframe {width:100%; flex:1; min-height:0; border:0; display:block}
+nav {flex:none; padding:6px 11px 16px}
+nav[hidden] {display:none}
+nav>div {
+  display:grid; grid-template-columns:repeat(5,1fr); min-height:64px; background:var(--bar);
+  border:1px solid var(--rim); border-radius:100px; position:relative; padding:4px; isolation:isolate;
+  box-shadow:0 2px 4px var(--shade),inset 0 1px 2px var(--shine),inset 0 -1px 3px var(--shine);
+}
+nav i {
+  position:absolute; left:4px; top:4px; bottom:4px; background:var(--lens); box-shadow:inset 0 1px 2px var(--shine);
+  width:calc((100% - 8px)/5); border-radius:100px; transition:transform .32s cubic-bezier(.24,1.24,.4,1); z-index:-1;
+}
+nav button {
+  min-width:0; min-height:54px; font-size:12px; color:var(--tab); font-weight:510; line-height:1.2;
+  display:grid; justify-items:center; align-content:center; gap:3px; border-radius:32px;
+}
+nav button[aria-current] {color:var(--active); font-weight:660}
+nav button[aria-current] svg {stroke-width:2.45}
+nav button:active {transform:scale(.96)}
+@media(max-width:920px), (max-height:360px) {
+  aside {position:static; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:6px; padding:8px 0 0}
+  aside h1, aside small {display:none}
+  aside p {margin:0}
+  aside button {padding:7px 9px}
+}
+@media(max-width:650px) {
+  aside p {font-size:11px}
+  aside button {padding:7px 6px; font-size:12px}
+}
+@media(max-width:478px) {
+  aside {padding:3px 0; gap:5px}
+  aside select {font-size:12px;padding:4px 5px;max-width:115px;min-height:32px}
+  aside p {font-size:0}
+  aside p::after {content:'模拟';font-size:12px}
+  aside div:not(.themes) {display:none}
+  aside button {padding-inline:9px}
+  .stage,.stage.actual {padding:0}
+  main {width:100%!important; height:100%; transform:none; box-shadow:none; border-radius:0}
+}
+@media(prefers-reduced-motion:reduce) {
+  nav i {transition:none}
+  nav button:active {transform:none}
+}
+@media(prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+  nav>div {background:var(--surface); border-color:var(--tab)}
+  nav>div,nav i {box-shadow:none}
+}
+</style>
+</head>
+<body>
+<aside>
+  <h1>iPhone</h1><p>交互预览 · 模拟数据</p>
+  <div role="group" aria-label="预览宽度">
+    <button aria-pressed="false" data-size="320">320</button>
+    <button aria-pressed="true" data-size="390">390</button>
+    <button aria-pressed="false" data-size="430">430</button>
+  </div>
+  <div class="themes" role="group" aria-label="预览外观">
+    <button aria-pressed="true" data-theme="light">浅色</button>
+    <button aria-pressed="false" data-theme="dark">深色</button>
+    <button aria-pressed="false" data-theme="system">跟随系统</button>
+  </div>
+  <div role="group" aria-label="预览比例">
+    <button aria-pressed="true" data-scale="fit">适应窗口</button>
+    <button aria-pressed="false" data-scale="actual">1:1</button>
+  </div>
+  <select aria-label="模拟状态">
+    <option value="normal">正常连接</option>
+    <option value="offline">网络断开</option>
+    <option value="ledger">账本读取超时</option>
+    <option value="timeout">验证超时</option>
+    <option value="busy">服务不可用</option>
+    <option value="expired">访问已过期</option>
+    <option value="signin">平台登录失效</option>
+  </select>
+  <small>仅使用模拟数据，连接设置只读</small>
+</aside>
+<div class="stage">
+<main>
+  <iframe title="iPhone 账户演示" src="/"></iframe>
+  <nav hidden aria-label="模拟原生导航"><div>
+    <i aria-hidden="true"></i>
+    <button data-page="overview">{{overview}}总览</button>
+    <button data-page="positions">{{positions}}持仓</button>
+    <button data-page="watchlist">{{watchlist}}自选</button>
+    <button data-page="options">{{options}}期权</button>
+    <button data-page="more">{{more}}更多</button>
+  </div></nav>
+</main>
+</div>
+<script>
+const stage=document.querySelector('.stage'), phone=document.querySelector('main'), frame=document.querySelector('iframe');
+const nav=document.querySelector('nav'), tabs=[...nav.querySelectorAll('button')];
+const dark=matchMedia('(prefers-color-scheme: dark)');
+const scenario=document.querySelector('aside select');
+scenario.onchange=()=>{
+  frame.contentWindow.dispatchEvent(new CustomEvent('preview:scenario',{detail:scenario.value}));
+};
+frame.addEventListener('load',()=>{scenario.value='normal';});
+let theme='light';
+
+// Scale the frame as a whole. Its contents still lay out at the selected width and 844pt height.
+new ResizeObserver(([{contentRect}])=>{
+  const fit=Math.min(1,contentRect.height/844);
+  phone.style.setProperty('--fit',String(fit));
+}).observe(stage);
+
+// The preview simulates iOS appearance. Each page controls its own palette.
+function syncAppearance() {
+  const scheme=theme==='dark' || (theme==='system' && dark.matches)?'dark':'light';
+  if(phone.dataset.theme===scheme) return;
+  phone.dataset.theme=scheme;
+  frame.style.colorScheme=scheme;
+}
+dark.addEventListener('change',syncAppearance);
+for(const btn of document.querySelectorAll('aside button'))btn.onclick=()=>{
+  for(const b of btn.parentElement.children)b.setAttribute('aria-pressed',String(b===btn));
+  if (btn.dataset.size) phone.style.width=btn.dataset.size+'px';
+  if (btn.dataset.scale) stage.classList.toggle('actual',btn.dataset.scale==='actual');
+  if (btn.dataset.theme) {
+    theme=btn.dataset.theme;
+    syncAppearance();
+  }
+};
+window.addEventListener('message',event=>{
+  if (event.source!==frame.contentWindow || event.origin!==location.origin || typeof event.data!=='string') return;
+  if (event.data==='preview:resume') {scenario.value='normal';scenario.onchange();return;}
+  const at=tabs.findIndex(btn=>btn.dataset.page===event.data);
+  if (event.data==='hidden') {nav.hidden=true;return;}
+  if (at<0)return;
+  nav.hidden=false;
+  nav.querySelector('i').style.transform='translateX('+at*100+'%)';
+  tabs.forEach((btn,i)=>i===at?btn.setAttribute('aria-current','page'):btn.removeAttribute('aria-current'));
+});
+for(const btn of tabs)btn.onclick=()=>{
+  frame.contentWindow.dispatchEvent(new CustomEvent('fomo:navigate',{detail:btn.dataset.page}));
+};
+syncAppearance();
+</script>
+</body></html>

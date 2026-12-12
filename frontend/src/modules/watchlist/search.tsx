@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
-import {Check, Plus, Search, X} from 'lucide-react';
+import {ArrowRight, Check, Plus, Search, X} from 'lucide-react';
 import type {Instrument, WatchList} from '@backend/watchlist/types';
 import {Button, TextInput} from '../shared/controls';
 import {markets, request, venueName} from './model';
 
-export function StockSearch({list, accept, announce}:{list:WatchList|null;accept:(value:WatchList)=>void;announce:(s:string)=>void}) {
+export function StockSearch({list, accept, announce, onOpen}:{list:WatchList|null;accept:(value:WatchList)=>void;announce:(s:string)=>void;onOpen?:(id:string,origin:'search')=>void}) {
   const input=useRef<HTMLInputElement>(null), root=useRef<HTMLDivElement>(null);
   const [query,setQuery]=useState(''), [open,setOpen]=useState(false), [retry,setRetry]=useState(0);
   const [hits,setHits]=useState<Instrument[]>([]), [phase,setPhase]=useState('loading');
@@ -31,7 +31,8 @@ export function StockSearch({list, accept, announce}:{list:WatchList|null;accept
   },[open]);
   const saved=new Set(list?.items.map(i=>i.id));
   async function add(stock:Instrument) {
-    if (adding.current || saved.has(stock.id)) return;
+    if (adding.current) return;
+    if(saved.has(stock.id)){onOpen?.(stock.id,'search');return;}
     adding.current=true; setBusy(stock.id); setFailed('');
     try {
       accept(await request<WatchList>('watchlist/items/'+encodeURIComponent(stock.id),{method:'PUT'}));
@@ -41,25 +42,23 @@ export function StockSearch({list, accept, announce}:{list:WatchList|null;accept
   }
   function move(step:number) {
     if (!hits.length) return;
-    for (let n=1;n<=hits.length;n++) {
-      const idx=((active<0 && step<0 ? 0 : active)+step*n+hits.length*2)%hits.length;
-      if (!saved.has(hits[idx].id)) {setActive(idx);document.getElementById('wl-hit-'+idx)?.scrollIntoView({block:'nearest'});break;}
-    }
+    const idx=((active<0 && step<0?0:active)+step+hits.length*2)%hits.length;
+    setActive(idx);document.getElementById('wl-hit-'+idx)?.scrollIntoView({block:'nearest'});
   }
   return <div ref={root} className="wl-search" onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);}}
     onKeyDown={e=>{if (e.key==='Escape') {e.stopPropagation();input.current?.focus();setOpen(false);}}}>
     <div className="wl-input"><Search size={17} aria-hidden="true"/>
-      <TextInput ref={input} type="text" autoComplete="off" maxLength={80} role="combobox" aria-label="搜索股票名称或代码"
+      <TextInput ref={input} id="watchlist-stock-search" type="text" autoComplete="off" maxLength={80} role="combobox" aria-label="搜索股票名称或代码"
         aria-autocomplete="list" aria-expanded={show} aria-controls={show?'wl-results':undefined}
         aria-activedescendant={show && active>=0?'wl-hit-'+active:undefined}
         placeholder="搜索股票名称或代码" value={query} onFocus={()=>setOpen(true)}
         onValueChange={s=>{setQuery(s);setOpen(true);setHits([]);setActive(-1);setPhase('loading');}}
         onKeyDown={e=>{
-          if (e.nativeEvent.isComposing) return;
+          if (e.nativeEvent.isComposing || e.repeat) return;
           if (e.key==='ArrowDown' || e.key==='ArrowUp') {e.preventDefault();setOpen(true);move(e.key==='ArrowDown'?1:-1);}
           if (e.key==='Enter' && show) {
-            const row=active>=0 ? hits[active] : hits.find(i=>!saved.has(i.id));
-            if (row && !saved.has(row.id)) {e.preventDefault();void add(row);}
+            const row=active>=0 ? hits[active] : hits[0];
+            if (row) {e.preventDefault();void add(row);}
           }
         }}/>
       {query && <Button variant="bare" className="wl-clear" aria-label="清除搜索" onClick={()=>{setQuery('');input.current?.focus();}}><X size={15}/></Button>}
@@ -67,11 +66,11 @@ export function StockSearch({list, accept, announce}:{list:WatchList|null;accept
     {show && <div className="wl-results">
       <div id="wl-results" role="listbox" aria-label="证券搜索结果">
         {hits.map((stock,index)=><div key={stock.id} id={'wl-hit-'+index} role="option" aria-selected={active===index}
-          aria-disabled={saved.has(stock.id)||!!busy} className={'wl-result '+(active===index?'is-active':'')}
+          aria-disabled={!!busy} className={'wl-result '+(active===index?'is-active':'')}
           onPointerDown={e=>{if (e.pointerType==='mouse') e.preventDefault();}}
           onClick={()=>void add(stock)} onMouseEnter={()=>setActive(index)}>
           <span className="wl-identity"><strong title={stock.name}>{stock.name}</strong><small>{venueName(stock)} · {stock.code} · {stock.currency}</small></span>
-          <span className={'wl-add '+(saved.has(stock.id)?'is-saved':'')}>{saved.has(stock.id)?<><Check size={15}/>已添加</>
+          <span className="wl-add">{saved.has(stock.id)?<><span className="wl-saved"><Check size={13}/>已在自选</span><strong>看财务</strong><ArrowRight size={14}/></>
             : busy===stock.id?'保存中…':failed===stock.id?'重试添加':<><Plus size={15}/>添加</>}</span>
         </div>)}
       </div>

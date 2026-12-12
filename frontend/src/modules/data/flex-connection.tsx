@@ -111,7 +111,7 @@ export function FlexConnection({onChange, asOf, section, onImport, uploading}: {
       </form>}
       {message && <p className="data-account-feedback" role="status">{message}</p>}
       {job && <p className="data-account-job" role="status">{jobLabel}{(job.import_error || job.error_message) && <small>{job.import_error || job.error_message}</small>}</p>}
-      <p className="data-account-hint">打开网站后自动检查账户日报，也可手动更新。账户报表为日终数据。</p>
+      <p className="data-account-hint">打开看板后自动检查账户日报，也可手动更新。账户报表为日终数据。</p>
       {!asOf && <Button variant="ghost" disabled={uploading} onClick={onImport}><Upload size={14}/>{uploading ? '正在导入…' : '或导入 XML 文件'}</Button>}
     </div>
   </details>;

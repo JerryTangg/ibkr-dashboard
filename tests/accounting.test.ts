@@ -39,8 +39,8 @@ test('reordered FX rows deduplicate but changed rates and duplicate rows still c
   assert.deepEqual(original.statements,reordered.statements);
   assert.equal(replay([original,reordered]).status,'passed');
   const changed=await source((twd+hkd).replace('0.12742','0.12743'));
-  const duplicate=await source(twd+hkd+hkd);
-  for(const other of [changed,duplicate])assert.throws(()=>replay([original,other]),(e:AccountingError)=>e.code==='OVERLAP_CONFLICT');
+  await assert.rejects(()=>source(twd+hkd+hkd),(e:AccountingError)=>e.code==='DAILY_ROW_DUPLICATE');
+  assert.throws(()=>replay([original,changed]),(e:AccountingError)=>e.code==='OVERLAP_CONFLICT');
 });
 test('missing cash flow cannot publish a candidate snapshot',{skip:!sources.length},()=>{
   const changed=structuredClone(sources);const day=changed.flatMap(s=>s.statements).find(s=>((s.node.CashTransactions as Record<string,unknown>)?.CashTransaction as unknown[])?.length)!;

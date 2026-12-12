@@ -1,4 +1,4 @@
-import {forwardRef, useRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes} from 'react';
+import {forwardRef, useRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type RefObject} from 'react';
 import {Button as BaseButton} from '@base-ui/react/button';
 import {Input as BaseInput} from '@base-ui/react/input';
 import {Toggle} from '@base-ui/react/toggle';
@@ -32,10 +32,12 @@ export const TextInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
   },
 );
 
-export function SearchField({value, onValueChange, label, placeholder}: {
+export function SearchField({value, onValueChange, label, placeholder, inputRef}: {
   value: string; onValueChange: (value: string) => void; label: string; placeholder: string;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const localRef = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? localRef;
   function clear() {onValueChange(''); input.current?.focus();}
   return <div className="ui-search">
     <Search size={16} aria-hidden="true"/>

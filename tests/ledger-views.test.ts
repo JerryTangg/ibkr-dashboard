@@ -46,7 +46,7 @@ test('page views survive cold reads, bind snapshot versions, page cash and prese
     await db.prepare("UPDATE snapshots SET view_key='view-v1.json',view_hash=? WHERE id='a'").bind(oldHash).run();
     assert.equal((await mf.dispatchFetch('https://test/?view=overview')).status,200);
     const upgraded=await db.prepare("SELECT view_key FROM snapshots WHERE id='a'").first<string>('view_key');
-    assert.equal((await (await bucket.get(upgraded!))!.json() as any).version,2);
+    assert.equal((await (await bucket.get(upgraded!))!.json() as any).version,3);
     await bucket.put('b.json',JSON.stringify(snapshot));
     await db.prepare("UPDATE app_state SET value='b' WHERE key='active_snapshot'").run();
     const concurrent=await Promise.all(['positions','overview'].map(view=>mf.dispatchFetch('https://test/?view='+view)));

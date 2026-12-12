@@ -57,6 +57,41 @@ class CollectorTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):site.request('manifest')
         self.assertEqual(site.opener.request.get_header('X-fomo-service-token'), 'a'*64)
 
+    def test_host_authority_is_shared_and_retried_bodies_keep_their_original_lease(self):
+        import copy
+        import json
+        import time
+        import uuid
+        site = Site({'site_url':'http://127.0.0.1:5236','local_preview':True,'market_token':'a'*64,
+                     'collector_host':'mac','collector_token':'1'*64})
+        calls = []
+        def transport(path, body=None):
+            calls.append((path,copy.deepcopy(body)))
+            if path == 'collector/work':
+                return {'authority':{'hostId':'mac','generation':1,'collectorId':site.collector_id,'targetOrigin':site.url,'leaseId':str(uuid.uuid4())},
+                        'leaseUntil':int(time.time()*1000)+12000}
+            return {'work':[]}
+        with patch.object(site, '_request', side_effect=transport):
+            site.request('stock-kline/work', {'collectorId':site.collector_id})
+            body = {'revision':1,'quotes':[]}
+            site.request('watchlist', body)
+            old = copy.deepcopy(body)
+            self.assertEqual(len([c for c in calls if c[0]=='collector/work']),1)
+            site.authority_until=0
+            site.request('stock-kline/work', {'collectorId':site.collector_id})
+            site.request('watchlist', body)
+            self.assertEqual(body,old)
+            self.assertNotEqual(site.authority['leaseId'],body['authority']['leaseId'])
+        with self.assertRaises(ValueError):Site({'site_url':'http://192.168.1.1:5236','local_preview':True,'market_token':'a'*64})
+
+    def test_holdings_only_keeps_original_duties_without_migrated_loops(self):
+        site = Mock()
+        site.request.side_effect = [{'snapshotId':'example','instruments':[]},{'accepted':True}]
+        with patch('market_collector.Site',return_value=site),patch('market_collector.signal.signal'),patch('watchlist_feed.watchlist_loop') as snapshots,patch('builtins.print'):
+            run({},once=True,holdings_only=True)
+        snapshots.assert_not_called()
+        self.assertEqual([c.args[0] for c in site.request.call_args_list],['manifest','quotes'])
+
     def test_only_opend_runs_even_when_an_older_manifest_requests_gateway(self):
         futu = {'conid': '1', 'provider': 'futu'}
         gateway = {'conid': '2', 'provider': 'ibkr'}

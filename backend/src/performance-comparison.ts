@@ -1,4 +1,5 @@
 import DecimalJs from 'decimal.js';
+import {dailyTwr} from './daily-validation';
 import type {Snapshot, Day} from './accounting';
 import {BENCHMARKS, benchmarkAt, type BenchmarkSymbol, type BenchmarkView} from './benchmarks';
 import {calendarDay, dateAt, monthsAgo} from './performance-dates';
@@ -12,6 +13,7 @@ export type ComparisonPoint = {date: string; kind: 'opening' | 'valuation'; nav:
 export type ComparisonSummary = {
   snapshotId: string; period: PerformancePeriod; method: ReturnMethod; currency: 'USD';
   requestedStart: string; requestedEnd: string; openingDate: string; start: string; end: string;
+  reportRanges: {return: {from: string; to: string} | null; nav: {from: string; to: string} | null};
   points: ComparisonPoint[]; navPoints: {date: string; nav: string}[]; notes: string[]; issue: string | null;
   benchmarks: Record<BenchmarkSymbol, {available: boolean; issue: string | null; version: string | null; collectedAt: string | null; openingValuation: string | null; closingValuation: string | null}>;
 };
@@ -21,7 +23,7 @@ const amount = (v: string) => {if (!v || !new D(v).isFinite()) throw Error('收�
 export function comparePerformance(current: {id: string; data: {status:Snapshot['status'];days:Pick<Day,'date'|'nav'|'netFlow'|'dailyTwr'>[]}}, openingNav: string | null,
   period: PerformancePeriod, method: ReturnMethod, benchmarks: BenchmarkView): ComparisonSummary {
   const result: ComparisonSummary = {snapshotId: current.id, period, method, currency: 'USD', requestedStart: '', requestedEnd: '',
-    openingDate: '', start: '', end: '', points: [], navPoints: [], notes: [], issue: null, benchmarks: {SPY: emptyBenchmark(), QQQ: emptyBenchmark()}};
+    openingDate: '', start: '', end: '', reportRanges: {return: null, nav: null}, points: [], navPoints: [], notes: [], issue: null, benchmarks: {SPY: emptyBenchmark(), QQQ: emptyBenchmark()}};
   try {
     const {days, status} = current.data;
     if (status !== 'passed' || !days.length) throw Error('缺少已核验的账户收益数据');
@@ -39,6 +41,7 @@ export function comparePerformance(current: {id: string; data: {status:Snapshot[
     result.openingDate = firstIndex > 0 ? days[firstIndex - 1].date : dateAt(calendarDay(result.start) - 1);
     const opening = firstIndex > 0 ? days[firstIndex - 1].nav : openingNav;
     result.navPoints = selected.map(day => ({date: day.date, nav: day.nav}));
+    result.reportRanges.nav = {from: selected[0].date, to: selected.at(-1)!.date};
     if (period !== 'all' && result.requestedStart < days[0].date) result.notes.push(`仅有自 ${days[0].date} 起的账户数据`);
     let cutoff = result.requestedEnd;
     if (method === 'twr') {
@@ -64,7 +67,7 @@ export function comparePerformance(current: {id: string; data: {status:Snapshot[
     const mwr = new Map(dietz?.points.map(point => [point.date, point]));
     let twr = new D(1);
     const accountPoints: ComparisonPoint[] = interval.map(day => {
-      const rate = amount(day.dailyTwr); if (rate.lt(-100)) throw Error('日收益率低于 −100%，待核验');
+      const rate = dailyTwr(day.dailyTwr);
       twr = twr.times(rate.div(100).plus(1));
       return {date: day.date, kind: 'valuation', nav: day.nav,
         account: method === 'twr' ? twr.minus(1).times(100).toFixed() : mwr.get(day.date)?.mwr ?? null,
@@ -89,6 +92,7 @@ export function comparePerformance(current: {id: string; data: {status:Snapshot[
       });
       meta.closingValuation = valuations.at(-1)!.date;
     }
+    result.reportRanges.return = {from: result.start, to: result.end};
   } catch (error) {
     result.issue = error instanceof Error ? error.message : '收益对比暂不可用';
     result.points = [];

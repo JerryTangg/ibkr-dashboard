@@ -16,7 +16,7 @@ test('benchmark service preserves complete revisions, rejects cross-scope access
       MARKET_SERVICE_TOKEN_HASH: sha(token), SEED_SERVICE_TOKEN_HASH: sha('different-synthetic-seed')}});
   try {
     const db = await worker.getD1Database('DB'), bucket = await worker.getR2Bucket('BUCKET');
-    for (const file of ['0000_confused_lady_deathstrike', '0001_bright_nicolaos', '0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views']) {
+    for (const file of ['0000_confused_lady_deathstrike', '0001_bright_nicolaos', '0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views','0008_snapshot_integrity']) {
       const sql = (await readFile(`drizzle/${file}.sql`, 'utf8')).replace(/--> statement-breakpoint/g, '');
       await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
     }

@@ -9,7 +9,7 @@ import type {AllocationSummary} from '@backend/overview-allocation';
 import type {PositionAverageCosts} from '@backend/position-average-cost';
 
 export type Data=Snapshot&{snapshotId:string;averageCosts?:PositionAverageCosts;optionsSummary?:OptionsSummary;performance?:PerformanceSummary;allocation?:AllocationSummary};
-export type Tab='overview'|'watchlist'|'positions'|'options'|'reports'|'data'|'cash-transactions';
+export type Tab='overview'|'watchlist'|'positions'|'options'|'reports'|'data'|'cash-transactions'|'more';
 export const dec=(v:Decimal.Value=0)=>new Decimal(v);
 export const total=(values:Decimal.Value[])=>values.reduce<Decimal>((s,v)=>s.plus(v),dec());
 export const money=(value:Decimal.Value,digits=2)=>dec(value).toNumber().toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});

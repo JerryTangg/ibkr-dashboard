@@ -1,6 +1,6 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {Tabs} from '@base-ui/react/tabs';
-import {Info, X} from 'lucide-react';
+import {ArrowRight, Info, X} from 'lucide-react';
 import {CartesianGrid, ComposedChart, LabelList, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps} from 'recharts';
 import type {ReturnMethod} from '@backend/performance';
 import type {ComparisonPoint, ComparisonSummary, PerformancePeriod} from '@backend/performance-comparison';
@@ -9,6 +9,8 @@ import {SegmentedControl} from '../shared/controls';
 import {FilterSelect} from '../shared/filter-select';
 import {apiFetch} from '../access/transport';
 import './asset-chart.css';
+import {useRouter} from '../../navigation';
+import {chartReportHref, parseChartEntry, rememberChart, restoreChartPosition, type ChartReportEntry} from '../reports/chart-entry';
 
 type Mode = 'nav' | 'return';
 type Symbol = 'SPY' | 'QQQ';
@@ -17,7 +19,13 @@ const periods: {value: PerformancePeriod; label: string}[] = [
   {value: '1m', label: '近1月'}, {value: '3m', label: '近3月'}, {value: '6m', label: '近6月'}, {value: '1y', label: '近1年'}, {value: 'all', label: '全部'},
 ];
 const seriesNames = {account: '我的账户', SPY: '标普500 · SPY', QQQ: '纳斯达克100 · QQQ'};
-const colors = {account: '#4c62e5', SPY: '#269a9e', QQQ: '#d68d2d'};
+// Use the same colors for a series, its current value and its tooltip. The
+// fallbacks preserve the web palette outside the iPhone dark analysis view.
+const colors = {
+  account: 'var(--analysis-account, #4c62e5)',
+  SPY: 'var(--analysis-spy, #269a9e)',
+  QQQ: 'var(--analysis-qqq, #d68d2d)',
+};
 const pct = (value: string | null | undefined) => value == null ? '—' : signed(value) + '%';
 const formatNote = (value: string) => value.replace(/\d{8}/g, text => date(text));
 function difference(value: string | null) {
@@ -58,17 +66,28 @@ function axisAmount(value: number) {
     : Math.abs(value) >= 1000 ? `${Number((value / 1000).toFixed(1))}千` : Number(value.toFixed(2)).toLocaleString('zh-CN');
 }
 
-export function AssetChart({data, returnMethod, onReturnMethodChange}: {data: {snapshotId:string}; returnMethod: ReturnMethod; onReturnMethodChange: (method: ReturnMethod) => void}) {
-  const [period, setPeriod] = useState<PerformancePeriod>('all');
-  const [mode, setMode] = useState<Mode>('return');
+export function AssetChart({data, returnMethod, onReturnMethodChange, search = ''}: {data: {snapshotId:string}; returnMethod: ReturnMethod; onReturnMethodChange: (method: ReturnMethod) => void; search?: string}) {
+  const [origin] = useState(() => parseChartEntry(search));
+  const [period, setPeriod] = useState<PerformancePeriod>(origin?.period || 'all');
+  const [mode, setMode] = useState<Mode>(origin?.metric || 'return');
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
-  const [visible, setVisible] = useState(savedVisibility);
+  const [visible, setVisible] = useState(() => origin?.visible || savedVisibility());
+  const [returnId] = useState(() => crypto.randomUUID());
+  const entryLink = useRef<HTMLAnchorElement>(null), restored = useRef(false);
+  const router = useRouter();
   const [dismissed, setDismissed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [response, setResponse] = useState<{key: string; value: ComparisonSummary | null; error: string | null} | null>(null);
   const requestKey = `${data.snapshotId}:${period}:${returnMethod}:${retry}`;
   const current = response?.key === requestKey ? response : null;
   const summary = current?.value;
+  const reportRange = summary?.reportRanges?.[mode];
+  const entry: ChartReportEntry | null = reportRange && !current?.error ? {...reportRange, snapshot: data.snapshotId, period, method: returnMethod, metric: mode, visible, returnId} : null;
+  useEffect(() => {
+    if (!origin || !summary || restored.current) return;
+    const frame = requestAnimationFrame(() => {restored.current = true; restoreChartPosition(origin, entryLink.current);});
+    return () => cancelAnimationFrame(frame);
+  }, [origin, summary]);
   useEffect(() => {
     const controller = new AbortController();
     setHoveredDate(null); setDismissed(false);
@@ -106,14 +125,14 @@ export function AssetChart({data, returnMethod, onReturnMethodChange}: {data: {s
     const item = summary?.benchmarks[symbol]; return returnMethod === 'twr' && item?.issue ? [`${symbol}：${item.issue}`] : [];
   })] : [];
   const pending = !current;
-  const error = current?.error || summary?.issue;
+  const error = current?.error || (mode === 'nav' && reportRange ? null : summary?.issue);
   const labelSeparation = last?.SPYValue != null && last?.QQQValue != null && Math.abs(last.SPYValue - last.QQQValue) < 2;
   const chart = <>
     <div className="asset-chart-summary" aria-label="所选期间收益读数" aria-busy={pending}>
       {mode === 'nav' ? <div className="asset-chart-nav-readout"><span>账户净资产</span><strong>{selected?.nav == null ? '—' : '$' + money(selected.nav)}</strong><small>USD</small></div>
         : <>
           <div className="benchmark-readouts">
-            <div className="benchmark-readout" style={{color: colors.account}}><span><i aria-hidden="true"/>我的账户</span><strong>{pending ? '—' : pct(selected?.account)}</strong></div>
+            <div className="benchmark-readout" style={{color: colors.account}}><span><i aria-hidden="true"/>我的账户 · {periods.find(item => item.value === period)?.label}</span><strong>{pending ? '—' : pct(selected?.account)}</strong></div>
             {returnMethod === 'twr' && (['SPY', 'QQQ'] as const).map(symbol => <button type="button" key={symbol} className="benchmark-readout benchmark-toggle"
               style={{color: colors[symbol]}} aria-pressed={visible[symbol]} aria-label={`${visible[symbol] ? '隐藏' : '显示'} ${seriesNames[symbol]} 曲线`}
               onClick={() => setVisible(state => ({...state, [symbol]: !state[symbol]}))}>
@@ -176,11 +195,17 @@ export function AssetChart({data, returnMethod, onReturnMethodChange}: {data: {s
           ? `${symbol} 暂不可用。` : `${symbol} ${pct(last[symbol])}，${difference(last[`excess${symbol}`])}。`)}</>}
     </p>}
   </>;
-  return <section className="portfolio-chart account-history" aria-label="账户走势">
+  return <section id="account-history" className="portfolio-chart account-history" aria-label="账户走势">
     <Tabs.Root value={mode} onValueChange={value => {if (value === 'nav' || value === 'return') {setMode(value); setHoveredDate(null); setDismissed(false);}}}>
       <div className="asset-chart-toolbar"><Tabs.List className="asset-chart-tabs" aria-label="走势指标" activateOnFocus>
         <Tabs.Tab value="return" className="asset-chart-tab">收益率</Tabs.Tab><Tabs.Tab value="nav" className="asset-chart-tab">资产净值</Tabs.Tab>
-      </Tabs.List><div className="asset-chart-ranges"><SegmentedControl label="图表时间范围" value={period} onValueChange={setPeriod} options={periods}/></div></div>
+      </Tabs.List><div className="asset-chart-ranges"><SegmentedControl label="图表时间范围" value={period} onValueChange={setPeriod} options={periods}/></div>
+        {entry ? <a ref={entryLink} className="asset-period-report" href={chartReportHref(entry)} onClick={event => {
+          rememberChart(entry);
+          if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {event.preventDefault(); router.push(chartReportHref(entry));}
+        }}>查看本期报表<ArrowRight size={14}/></a> : <span className="asset-period-report" aria-disabled="true">查看本期报表<ArrowRight size={14}/></span>}
+      </div>
+      {origin && summary && origin.snapshot !== data.snapshotId && reportRange && (origin.from !== reportRange.from || origin.to !== reportRange.to) && <p className="asset-chart-notice" role="status">账户数据已更新，当前实际期间为 {date(reportRange.from)} — {date(reportRange.to)}。</p>}
       <Tabs.Panel value="return" className="asset-chart-panel" aria-label="收益率走势">{chart}</Tabs.Panel>
       <Tabs.Panel value="nav" className="asset-chart-panel" aria-label="资产净值走势">{chart}</Tabs.Panel>
     </Tabs.Root>

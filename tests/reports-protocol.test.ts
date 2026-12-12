@@ -16,6 +16,7 @@ test('reports are authenticated, resumable and reuse only verified matching vers
     const url=new URL(request.url);
     await env.DB.prepare("INSERT INTO app_state(key,value) VALUES('test_calls','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1").run();
     const mode=await env.DB.prepare("SELECT value FROM app_state WHERE key='test_mode'").first();
+    if(mode?.value==='uncertain')return new Response('Synthetic lost SendRequest outcome',{status:503});
     if(mode?.value==='error')return new Response('<FlexStatementResponse><Status>Fail</Status><ErrorCode>1012</ErrorCode></FlexStatementResponse>');
     if(mode?.value==='reference' && url.pathname.endsWith('SendRequest')) {
       if(url.searchParams.get('fd')!=='20261102'||url.searchParams.get('td')!=='20261102')return new Response('wrong range',{status:400});
@@ -29,7 +30,7 @@ test('reports are authenticated, resumable and reuse only verified matching vers
   const options={workers:[app,upstream]}, mf=new Miniflare(options);
   try {
     let db=await mf.getD1Database('DB'), bucket=await mf.getR2Bucket('BUCKET');
-    for(const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views']) {const sql=(await readFile(`drizzle/${file}.sql`,'utf8')).replace(/--> statement-breakpoint/g,'');await db.batch(sql.split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));}
+    for(const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views','0008_snapshot_integrity']) {const sql=(await readFile(`drizzle/${file}.sql`,'utf8')).replace(/--> statement-breakpoint/g,'');await db.batch(sql.split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));}
     await db.prepare('INSERT INTO access_config VALUES(1,?,?,?,?,?)').bind(owner,'unused','unused','Synthetic?','v').run();
     await db.prepare('INSERT INTO access_sessions VALUES(?,?,?,?,?)').bind(sha(token),owner,'v',Date.now(),Date.now()).run();
     await db.prepare("INSERT INTO app_state VALUES('active_snapshot','existing')").run();
@@ -145,6 +146,15 @@ test('reports are authenticated, resumable and reuse only verified matching vers
       const rejected=await settle(corrupt.id);
       assert.equal(rejected.job.status,'failed');assert.match(rejected.job.error,/校验失败/);
       assert.equal(rejected.report,null);assert.equal(rejected.job.duplicateOf,undefined);
+    }
+    // A SendRequest outcome that cannot be confirmed is never blindly resent.
+    {
+      await ticks(j.id);await setMode('uncertain');
+      const uncertain=await (await call('',{from:j.from,to:j.to,refresh:true},{'Idempotency-Key':'uncertain-request'})).json() as any;
+      const result=await settle(uncertain.id);assert.equal(result.job.status,'failed');assert.match(result.job.error,/结果未确认/);
+      const count=await calls();
+      await db.prepare("UPDATE app_state SET value=json_set(value,'$.status','running','$.requestUncertain',json('true'),'$.nextAt',0,'$.lease',0) WHERE key=?").bind('reports:job:'+uncertain.id).run();
+      assert.equal((await settle(uncertain.id)).job.status,'failed');assert.equal(await calls(),count);
     }
     // Pacing gate is shared with account sync, persistent across task resumes.
     await db.prepare("INSERT OR REPLACE INTO app_state VALUES('flex_request_after',?)").bind(String(Date.now()+60000)).run();await setMode('report');

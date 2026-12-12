@@ -12,7 +12,7 @@ export async function readOptionSource(bytes: Uint8Array, name: string, expected
       if (trade.assetCategory === 'CASH') trades.push(trade);
     }
   }
-  const fields = 'conid assetCategory subCategory symbol description currency underlyingConid underlyingSymbol multiplier strike expiry putCall underlyingCategory settlementPolicyMethod'.split(' ');
+  const fields = 'conid assetCategory subCategory symbol description currency underlyingConid underlyingSymbol multiplier strike expiry putCall underlyingCategory settlementPolicyMethod listingExchange underlyingListingExchange'.split(' ');
   for (const statement of parsed.statements.filter(s => s.date === asOf)) {
     for (const row of statement.instruments || []) {
       instruments.push(Object.fromEntries(fields.map(field => [field, row[field] || ''])));

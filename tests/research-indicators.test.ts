@@ -75,3 +75,16 @@ test('Microsoft annual and interim periods open the release and call for the mat
     assert.ok(docs.meetings[0].materials[0].url.endsWith('earnings-fy-'+target));
   }
 });
+
+test('Microsoft questions share a transcript unless the exact speaker block has a verified anchor',async t=>{
+  const release='Earnings Release FY25 Q4';
+  t.mock.method(globalThis,'fetch',async (url:string)=>new Response(url.endsWith('press-release-webcast')?release:
+    '<h1>Earnings Conference Call</h1><p>Wednesday July 30, 2025</p><p>KEITH WEISS, Morgan Stanley: Question</p><p id="question-mark">MARK MOERDLER, Bernstein: Question</p>'));
+  const result=await microsoft(period('2024-07-01','2025-06-30','annual',{}));
+  const meeting=result.meetings[0];
+  assert.equal(meeting.date,'2025-07-30');
+  assert.deepEqual(meeting.questions?.[0],{speaker:'Keith Weiss',firm:'Morgan Stanley'});
+  assert.equal(meeting.questions?.[1].verifiedAnchor,true);
+  assert.match(meeting.questions![1].url!,/#question-mark$/);
+  assert.equal(meeting.materials.filter(m=>m.title.includes('文字稿')).length,1);
+});

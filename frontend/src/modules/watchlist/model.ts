@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type {Instrument, StockMarket, WatchItem} from '@backend/watchlist/types';
 import {apiFetch} from '../access/transport';
+import {rememberQuoteRequest} from './quote-clock';
 
 export const markets = {all:'全部', HK:'港股', US:'美股', CN:'A股'} as const;
 export type Filter = keyof typeof markets;
@@ -12,12 +13,13 @@ export const venueName = (i:Instrument) => ({SH:'沪A',SZ:'深A',BJ:'北A'}[i.ve
 export const visible = (market:Filter, stock:{market:StockMarket}) => market === 'all' || stock.market === market;
 
 export async function request<T>(path:string, init:RequestInit={}) {
+  const started=performance.now();
   const response=await apiFetch('/api/v1/'+path,{...init,signal:init.signal || AbortSignal.timeout(15000)});
   if (!response.ok) {
     const error = await response.json().catch(()=>({})) as {message?:string};
     throw Object.assign(new Error(error.message || '暂时无法读取，请重试'),{status:response.status});
   }
-  return response.json() as Promise<T>;
+  const value=await response.json() as T;rememberQuoteRequest(value,started);return value;
 }
 export function sorted(items:WatchItem[], direction:number) {
   if (!direction) return items;

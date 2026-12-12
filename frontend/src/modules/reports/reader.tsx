@@ -59,7 +59,7 @@ export function ReportReader({id, report, initialGroup, onGroupClear}: {id: stri
       </tbody></table></div><Pagination page={page} total={result.total} pageSize={20} onPageChange={setPage} label="报表明细分页"/>
     </>}
     <Dialog.Root open={selected !== null} onOpenChange={v => {if (!v) setSelected(null);}}>
-      <Dialog.Portal><Dialog.Backdrop className="report-drawer-backdrop report-detail-backdrop"/><Dialog.Popup className="report-detail">
+      <Dialog.Portal><Dialog.Backdrop className="report-drawer-backdrop report-detail-backdrop"/><Dialog.Popup aria-modal="true" className="report-detail">
         <div className="report-detail-title"><Dialog.Title>{selected ? sectionLabels[selected.section] + '详情' : '记录详情'}</Dialog.Title><Dialog.Close render={<Button variant="ghost" size="icon" aria-label="关闭记录详情"/>}><X size={20}/></Dialog.Close></div>
         {selected && <><h3>{selected.symbol || typeLabel(selected.type)}</h3><Dialog.Description>{date(selected.date)} · {selected.currency} · 报表记录</Dialog.Description>
           <dl>{Object.entries(selected.fields).filter(([k]) => selected.section === 'trades' ? ['tradeDate','buySell','quantity','tradePrice','proceeds','ibCommission','netCash','settleDateTarget','multiplier','expiry'].includes(k) : !['conid','underlyingConid','levelOfDetail','symbol','currency'].includes(k)).map(([k, v]) => <div key={k}><dt>{labels[k] || k}</dt><dd>{['tradePrice','proceeds','ibCommission','netCash','amount','endingCash','positionValue','costBasisMoney','fifoPnlUnrealized'].includes(k) ? n(v) + ' ' + (k === 'ibCommission' ? selected.fields.ibCommissionCurrency || selected.currency : selected.currency) : val(v)}</dd></div>)}</dl>

@@ -6,6 +6,8 @@ import {FileCheck2, X} from 'lucide-react';
 import type {Row} from '@backend/accounting';
 import {Button} from './controls';
 import {positionRatios} from '../positions/presentation';
+import {contractNumber, optionName} from '../options/contract-label';
+import {ContractEarningsDetail} from '../options/earnings';
 import {dec, money, signed, date, quantity, color, company, Logo} from './ui';
 import './position-detail.css';
 
@@ -19,11 +21,11 @@ function DetailBody({row, data, hideAsOf = false}: {row: Row; data: DetailData; 
   const option = data.option;
   return <>
       <div className="drawer-instrument">
-        <Logo symbol={isOption ? row.underlyingSymbol : row.symbol}/>
+        <Logo symbol={isOption ? row.underlyingSymbol || row.symbol || '期权' : row.symbol}/>
         <div>
-          <h2 id="detail-title">{isOption ? `${row.underlyingSymbol} ${row.strike} ${row.putCall === 'P' ? 'PUT' : 'CALL'}` : row.symbol}</h2>
-          <p>{isOption ? `${date(row.expiry)} 到期 · 乘数 ×${row.multiplier}` : company(row.symbol, row.description)}</p>
-          <p className="detail-asof">{row.currency}{!hideAsOf && <> · 数据截至 {date(latest.date)}</>}</p>
+          <h2 id="detail-title">{isOption ? optionName(row) : row.symbol}</h2>
+          <p>{isOption ? `${date(row.expiry) || '—'} 到期 · 乘数 ×${contractNumber(row.multiplier)}` : company(row.symbol, row.description)}</p>
+          <p className="detail-asof">{row.currency}{isOption && <> · 合约 ID {row.conid}</>}{!hideAsOf && <> · 数据截至 {date(latest.date)}</>}</p>
         </div>
       </div>
       <div className="detail-metrics">
@@ -33,7 +35,7 @@ function DetailBody({row, data, hideAsOf = false}: {row: Row; data: DetailData; 
       <div className="detail-info">
         <div><span>持仓收益率</span><strong className={average?.returnPercent == null ? '' : color(average.returnPercent)}>{average?.returnPercent == null ? '—' : signed(average.returnPercent) + '%'}</strong></div>
         <div><span>仓位 · 占账户净资产</span><strong>{ratios?.weight == null ? '—' : money(ratios.weight, 1) + '%'}</strong></div>
-        <div><span>当前数量</span><strong>{position ? quantity(position.quantity) : '—'} {isOption ? '张' : '股'}</strong></div>
+        <div><span>当前数量</span><strong>{position ? isOption ? contractNumber(position.quantity) : quantity(position.quantity) : '—'} {isOption ? '张' : '股'}</strong></div>
         <div><span>成本价</span><strong>{average?.unitPrice == null ? '—' : money(average.unitPrice, 4)} {row.currency}</strong></div>
         <div><span>持仓成本</span><strong>{average?.costBasis == null ? '—' : money(average.costBasis)} {row.currency}</strong></div>
         {isOption && option && <>
@@ -42,6 +44,7 @@ function DetailBody({row, data, hideAsOf = false}: {row: Row; data: DetailData; 
           <div><span>转入股票的权利金</span><strong>{money(option.transferredToStock || 0)} {row.currency}</strong></div>
         </>}
       </div>
+      {isOption && position && <ContractEarningsDetail snapshotId={data.snapshotId} conid={row.conid}/>}
       <div className="drawer-section">
         <h3>成交与生命周期 <span>{trades.length}</span></h3>
         {trades.map(trade => <div className="trade-event" key={trade.tradeID}>
@@ -64,12 +67,6 @@ function DetailFrame({close,children}: {close:()=>void;children:ReactNode}) {
   const ref = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    // Keep focus inside when the retry control is replaced by loading/content.
-    const drawer = ref.current?.closest('.detail-drawer');
-    if (drawer && !drawer.contains(document.activeElement)) ref.current?.focus();
-  });
-
-  useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     ref.current?.focus();
     const previousOverflow = document.body.style.overflow;
@@ -77,7 +74,7 @@ function DetailFrame({close,children}: {close:()=>void;children:ReactNode}) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close();
       if (event.key !== 'Tab') return;
-      const controls = Array.from(document.querySelectorAll<HTMLButtonElement>('.detail-drawer button'));
+      const controls = Array.from(document.querySelectorAll<HTMLElement>('.detail-drawer button:not(:disabled), .detail-drawer a[href], .detail-drawer [tabindex="0"]'));
       const first = controls[0], last = controls.at(-1);
       if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last?.focus();}
       else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first?.focus();}
@@ -89,6 +86,12 @@ function DetailFrame({close,children}: {close:()=>void;children:ReactNode}) {
       if (previousFocus?.isConnected) previousFocus.focus({preventScroll: true});
     };
   }, [close]);
+
+  useEffect(() => {
+    // Capture the opener first. Then keep focus inside as retry/content replaces loading.
+    const drawer = ref.current?.closest('.detail-drawer');
+    if (drawer && !drawer.contains(document.activeElement)) ref.current?.focus();
+  });
 
   return <div className="drawer-backdrop" onClick={close}>
     <section className="detail-drawer" role="dialog" aria-modal="true" aria-label="持仓明细" onClick={event=>event.stopPropagation()}>

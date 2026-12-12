@@ -1,0 +1,43 @@
+/* The access screen can be mounted before any dashboard bundle loads. */
+.iphone-access {
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  background:var(--ph-bg);color:var(--ph-ink);
+}
+.iphone-access .access-main {
+  padding:clamp(64px,21svh,204px) clamp(20px,7.5vw,40px) 36px;
+}
+.iphone-access :is(.access-main--setup,.access-main--reset) {padding-top:38px;}
+.iphone-access .access-content {max-width:380px;}
+.iphone-access .access-content button[hidden] {display:none;}
+.iphone .phone-read-failure {max-width:380px;margin:0 auto;padding:clamp(56px,16svh,160px) 8px 32px;}
+.iphone-access .access-symbol,.phone-read-failure>svg {color:var(--ph-blue);margin-bottom:17px;}
+.iphone-access .access-content h1,.iphone .phone-read-failure h2 {
+  font-size:clamp(25px,7.1vw,31px);font-weight:680;line-height:1.25;letter-spacing:-.6px;
+  margin:0;color:var(--ph-ink);
+}
+.iphone-access .access-subtitle,.iphone .phone-read-failure p {
+  color:var(--ph-muted);font-size:16px;line-height:1.6;margin:10px 0 0;text-wrap:balance;
+}
+.iphone-access :is(.access-field label,.access-question>span,.access-question p) {font-size:15px;color:var(--ph-ink);}
+.iphone-access .access-content form {margin-top:26px;}
+.iphone-access .access-field {margin-top:18px;}
+.iphone-access :is(.ui-input,.access-secret .ui-input) {
+  background:var(--ph-surface);color:var(--ph-ink);border:1px solid var(--ph-line);
+  border-radius:14px;height:50px;font-size:16px;padding:0 48px 0 15px;
+}
+.iphone-access .ui-input::placeholder,.iphone-access :is(.access-eye,.access-help) {color:var(--ph-muted);font-size:15px;}
+.iphone-access .access-error {color:var(--ph-loss);}
+.iphone-access .access-feedback {margin:0;}
+.iphone-access .access-content :is(.access-submit,.access-feedback .ui-button),.iphone .phone-read-failure button {
+  min-height:50px;display:flex;align-items:center;justify-content:center;gap:9px;
+  background:var(--ph-blue);color:var(--ph-bg);border:0;border-radius:16px;cursor:pointer;
+  margin:26px 0 0;padding:10px 18px;width:100%;font-size:17px;font-weight:600;
+}
+.iphone-access .access-secondary.ui-button {color:var(--ph-blue);min-height:44px;margin-top:12px;font-size:15px;}
+.iphone-access .access-content :is(button,a):focus-visible,.phone-read-failure button:focus-visible {
+  outline:2px solid var(--ph-blue);outline-offset:3px;
+}
+.iphone-access .access-content .ui-button:disabled,.iphone .phone-read-failure button:disabled {opacity:.65;}
+@media(prefers-reduced-motion:reduce) {
+  .iphone-access .spin,.iphone .phone-read-failure .spin {animation:none;}
+}

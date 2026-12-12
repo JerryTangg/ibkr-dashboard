@@ -11,7 +11,7 @@ import {reportThroughDate} from '../backend/src/report-date';
 const statement = (date: string, end = '100') => `<FlexStatement accountId="TEST001" fromDate="${date}" toDate="${date}"><AccountInformation currency="USD" taxLotMatchingMethod="FIFO"/><CashReport><CashReportCurrency currency="USD" levelOfDetail="Currency" startingCash="100" endingCash="100" endingSettledCash="100"/></CashReport><OpenPositions/><Trades/><CashTransactions/><EquitySummaryInBase><EquitySummaryByReportDateInBase reportDate="${date}" total="100" dividendAccruals="0" interestAccruals="0"/></EquitySummaryInBase><ChangeInNAV startingValue="100" endingValue="${end}" twr="0" depositsWithdrawals="0"/><FIFOPerformanceSummaryInBase/><ConversionRates/><OptionEAE/><Transfers/><CorporateActions/></FlexStatement>`;
 const report = (statements: string[]) => `<FlexQueryResponse><FlexStatements count="${statements.length}">${statements.join('')}</FlexStatements></FlexQueryResponse>`;
 
-test('cloud daily updater is owner-scoped, durable, idempotent, browser-independent and fails closed', {timeout: 60000}, async () => {
+test('cloud daily updater is owner-scoped, durable, idempotent, browser-independent and fails closed', {timeout: 60000}, async t => {
   const output = await build({entryPoints: ['backend/src/index.ts'], bundle: true, write: false, format: 'esm', platform: 'node', external: ['cloudflare:workers', 'node:*'], plugins: [{name:'mock-flex-transport',setup(builder){builder.onLoad({filter:/backend\/src\/flex-client\.ts$/},async args=>{const source=await readFile(args.path,'utf8');assert.ok(source.includes('fetcher:typeof fetch=fetch'));return {contents:"import {env as dailyTestEnv} from 'cloudflare:workers';\n"+source.replace('fetcher:typeof fetch=fetch','fetcher:typeof fetch=(input,init)=>dailyTestEnv.TEST_FLEX.fetch(input,init)'),loader:'ts'};});}}]});
   const target = reportThroughDate(), before = reportThroughDate(new Date(`${target.slice(0,4)}-${target.slice(4,6)}-${target.slice(6)}T12:00:00Z`));
   const owner = 'synthetic-cloud-owner', key = 'a'.repeat(64), token = '12345678901234567890';
@@ -19,7 +19,7 @@ test('cloud daily updater is owner-scoped, durable, idempotent, browser-independ
   const database = {DB: 'daily-protocol'};
   const appOptions = {name: 'app', modules: true as const, script: output.outputFiles[0].text, compatibilityDate: '2026-05-15', compatibilityFlags: ['nodejs_compat'], d1Databases: database, r2Buckets: ['BUCKET'], bindings: {DAILY_ACCOUNT_SYNC: '1', FLEX_ENCRYPTION_KEY: key, DAILY_SYNC_SERVICE_TOKEN_HASH: serviceHash, DAILY_SYNC_ORIGIN: 'https://private.test'}, serviceBindings: {TEST_FLEX:'ibkr-mock'}};
   const mockOptions = {name: 'ibkr-mock', modules: true as const, compatibilityDate: '2026-05-15', d1Databases: database,
-    bindings: {TOKEN: token, REPORT: report([statement(before),statement(target)]), BROKEN: report([statement(before),statement(target,'101')])},
+    bindings: {TOKEN: token, EARLY: report([statement(before)]), REPORT: report([statement(before),statement(target)]), BROKEN: report([statement(before),statement(target,'101')])},
     script: `export default {async fetch(request,env){
       const url=new URL(request.url);
       if(url.origin!=='https://ndcdyn.interactivebrokers.com'||url.searchParams.get('t')!==env.TOKEN)return new Response('Unexpected upstream request',{status:400});
@@ -27,13 +27,16 @@ test('cloud daily updater is owner-scoped, durable, idempotent, browser-independ
       const row=await env.DB.prepare("SELECT value FROM app_state WHERE key='test_mode'").first();
       if(row?.value==='token_error')return new Response('<FlexStatementResponse><Status>Fail</Status><ErrorCode>1012</ErrorCode><ErrorMessage>private upstream details</ErrorMessage></FlexStatementResponse>');
       if(row?.value==='waiting')return new Response('<FlexStatementResponse><Status>Fail</Status><ErrorCode>1019</ErrorCode></FlexStatementResponse>');
+      if(row?.value==='unavailable')return new Response('<FlexStatementResponse><Status>Fail</Status><ErrorCode>1003</ErrorCode></FlexStatementResponse>');
+      if(row?.value==='early')return new Response(env.EARLY);
       return new Response(row?.value==='broken'?env.BROKEN:env.REPORT);
     }}`};
   const options={workers:[appOptions,mockOptions]};
   const worker = new Miniflare(options);
-  try {
+  t.after(async () => {await worker.dispose();});
+  {
     let db = await worker.getD1Database('DB'), bucket = await worker.getR2Bucket('BUCKET');
-    for (const file of ['0000_confused_lady_deathstrike', '0001_bright_nicolaos', '0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views']) {
+    for (const file of ['0000_confused_lady_deathstrike', '0001_bright_nicolaos', '0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views','0008_snapshot_integrity']) {
       const sql = (await readFile(`drizzle/${file}.sql`, 'utf8')).replace(/--> statement-breakpoint/g, '');
       await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
     }
@@ -124,9 +127,18 @@ test('cloud daily updater is owner-scoped, durable, idempotent, browser-independ
       await db.prepare("UPDATE app_state SET value='original' WHERE key='active_snapshot'").run();
       await db.prepare("DELETE FROM app_state WHERE key IN ('daily_account_sync','daily_account_sync_check','flex_request_after')").run();
     }
+    async function expireReportWait(jobId: string) {
+      const expired = new Date(Date.now() - 6 * 60 * 1000).toISOString();
+      await db.batch([
+        db.prepare('UPDATE sync_jobs SET updated_at=?,next_attempt_at=0,lease_until=0 WHERE id=?').bind(expired, jobId),
+        db.prepare('UPDATE jobs SET updated_at=? WHERE id=(SELECT import_job_id FROM sync_jobs WHERE id=?)').bind(expired, jobId),
+        db.prepare("DELETE FROM app_state WHERE key='flex_request_after'"),
+      ]);
+    }
     {
       await reset(); await setMode('token_error'); const count=await requests();
       const result=await browserState(); assert.equal(result.status,'needs_attention'); assert.equal(result.errorCode,'IBKR_1012'); assert.equal(result.asOf,before);
+      await expireReportWait(result.jobId);
       assert.equal((await state()).status,'needs_attention'); assert.equal(await requests(),count+1);
       assert.equal((await db.prepare("SELECT value FROM app_state WHERE key='active_snapshot'").first())!.value,'original');
     }
@@ -141,6 +153,7 @@ test('cloud daily updater is owner-scoped, durable, idempotent, browser-independ
     {
       await reset(); await setMode('broken'); const count=await requests();
       const result=await settle(); assert.equal(result.status,'quarantined'); assert.equal(result.asOf,before);
+      await expireReportWait(result.jobId);
       assert.equal((await state()).status,'quarantined'); assert.equal(await requests(),count+1);
       assert.equal((await db.prepare("SELECT value FROM app_state WHERE key='active_snapshot'").first())!.value,'original');
     }
@@ -165,5 +178,80 @@ test('cloud daily updater is owner-scoped, durable, idempotent, browser-independ
       if(await db.prepare("SELECT status FROM jobs WHERE id='manual-recovery'").first('status')==='published') break;
     }
     assert.equal(await db.prepare("SELECT status FROM jobs WHERE id='manual-recovery'").first('status'),'published');
-  } finally {await worker.dispose();}
+
+    await t.test('a later login imports a newly available report once after a short report and cooldown', async () => {
+      await reset(); await setMode('early');
+      const count = await requests();
+      const early = await settle();
+      assert.equal(early.status, 'pending'); assert.equal(early.errorCode, 'REPORT_NOT_YET_AVAILABLE');
+      assert.equal(early.asOf, before); assert.ok(early.retryAfterSeconds > 0 && early.retryAfterSeconds <= 300);
+      assert.equal(await requests(), count + 1);
+      const jobsBefore = await db.prepare('SELECT COUNT(*) n FROM sync_jobs').first<number>('n');
+      await worker.setOptions(options); db = await worker.getD1Database('DB'); bucket = await worker.getR2Bucket('BUCKET');
+      await setMode('report');
+      assert.equal((await browserState()).jobId, early.jobId);
+      assert.equal((await state('fomo_daily_sync_status')).errorCode, 'REPORT_NOT_YET_AVAILABLE');
+      assert.equal(await requests(), count + 1);
+
+      await expireReportWait(early.jobId);
+      const calls = await Promise.all([browserState(), browserState(), state()]);
+      assert.ok(calls.every(result => ['pending', 'up_to_date'].includes(result.status)));
+      const latest = await settle();
+      assert.equal(latest.status, 'up_to_date'); assert.equal(latest.asOf, target);
+      assert.notEqual(latest.jobId, early.jobId);
+      assert.equal(await requests(), count + 2);
+      assert.equal(await db.prepare('SELECT COUNT(*) n FROM sync_jobs').first<number>('n'), jobsBefore! + 1);
+      assert.equal((await browserState()).status, 'up_to_date'); assert.equal(await requests(), count + 2);
+      assert.ok(await bucket.get('source-original'));
+
+      // An explicit rollback must not be mistaken for an incomplete broker report.
+      await db.prepare("UPDATE app_state SET value='original' WHERE key='active_snapshot'").run();
+      await expireReportWait(latest.jobId);
+      const rolledBack = await browserState();
+      assert.equal(rolledBack.status, 'needs_attention'); assert.equal(rolledBack.errorCode, 'ACTIVE_SNAPSHOT_BEHIND');
+      assert.equal(await requests(), count + 2);
+    });
+
+    for (const mode of ['unavailable', 'waiting']) {
+      await t.test(`${mode} reports resume after bounded upstream retries without reviving the stopped job`, async () => {
+        await reset(); await setMode(mode);
+        const count = await requests(), first = await browserState();
+        assert.equal(first.status, 'pending'); assert.equal(first.errorCode, 'REPORT_NOT_YET_AVAILABLE');
+        assert.ok(first.retryAfterSeconds >= 299);
+        assert.equal((await browserState()).jobId, first.jobId); assert.equal(await requests(), count + 1);
+        await db.prepare('UPDATE sync_jobs SET attempts=9,next_attempt_at=0 WHERE id=?').bind(first.jobId).run();
+        await db.prepare("DELETE FROM app_state WHERE key='flex_request_after'").run();
+        const stopped = await browserState();
+        assert.equal(await db.prepare('SELECT status FROM sync_jobs WHERE id=?').bind(first.jobId).first('status'), 'needs_attention');
+        assert.equal(stopped.status, 'pending'); assert.equal(stopped.errorCode, 'REPORT_NOT_YET_AVAILABLE');
+        assert.equal(await requests(), count + 2);
+        assert.equal((await browserState()).jobId, first.jobId); assert.equal(await requests(), count + 2);
+        assert.equal(await db.prepare("SELECT value FROM app_state WHERE key='active_snapshot'").first('value'), 'original');
+
+        await setMode('report'); await expireReportWait(first.jobId);
+        await Promise.all([browserState(), state()]);
+        const latest = await settle();
+        assert.equal(latest.status, 'up_to_date'); assert.equal(latest.asOf, target);
+        assert.notEqual(latest.jobId, first.jobId); assert.equal(await requests(), count + 3);
+        assert.equal(await db.prepare('SELECT status FROM sync_jobs WHERE id=?').bind(first.jobId).first('status'), 'needs_attention');
+      });
+    }
+
+    await t.test('disconnecting cancels a waiting daily report and no automatic check restarts it', async () => {
+      await reset(); await setMode('waiting');
+      const first = await browserState(), count = await requests();
+      const disconnected = await worker.dispatchFetch('https://private.test/api/v1/connection/disconnect', {
+        method: 'POST', headers: {'oai-authenticated-user-id': owner, cookie: '__Host-fomo_access=' + browserToken,
+          Origin: 'https://private.test', 'X-Fomo-Request': '1', 'X-Fomo-CSRF': digest('csrf:' + browserToken)},
+      });
+      assert.equal(disconnected.status, 200);
+      await expireReportWait(first.jobId);
+      assert.equal((await browserState()).status, 'needs_attention');
+      assert.equal(await requests(), count);
+      assert.equal(await db.prepare('SELECT status FROM sync_jobs WHERE id=?').bind(first.jobId).first('status'), 'cancelled');
+      await db.prepare("INSERT INTO app_state VALUES('flex_connection',?)").bind(JSON.stringify(connection)).run();
+      assert.equal((await browserState()).status, 'needs_attention'); assert.equal(await requests(), count);
+    });
+
+  }
 });

@@ -16,8 +16,8 @@
 .holdings-panel .ui-segment:hover { color: #344bd1; background: transparent; }
 .holdings-panel .ui-segment-count { color: #9aa5b7; font-size: 10px; }
 .holdings-panel .ui-segment[data-pressed] .ui-segment-count { color: #7183ce; }
-.holdings-filter-state { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 11px; color: #7b889e; }
-.holdings-filter-state .ui-button { min-height: 26px; font-size: 11px; padding: 3px 5px; }
+.holdings-filter-state { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 12px; color: #526078; }
+.holdings-filter-state .ui-button { min-height: 32px; font-size: 11px; padding: 3px 5px; }
 .holdings-panel .holdings-table { min-width: 920px; width: 100%; table-layout: fixed; }
 .holdings-table th, .holdings-table td { text-align: right; padding: 6px 10px; font-variant-numeric: tabular-nums; }
 .holdings-table th { height: 38px; background: #f8f9fc; font-size: 13px; color: #64738b; font-weight: 450; }
@@ -58,6 +58,7 @@
 .holdings-panel .table-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; padding: 10px 0; border-top: 1px solid #edf0f6; font-size: 11px; }
 .holdings-cash { scroll-margin-top: 20px; }
 .holdings-panel .table-footer > span { color: #8a95a7; font-size: 11px; }
+.holdings-panel .table-footer > span:last-child { margin-inline-start: auto; }
 @media (min-width: 761px) and (max-width: 1100px) {
   .holdings-panel .table-toolbar { flex-wrap: wrap; }
   .holdings-panel .table-tools { width: auto; margin-left: auto; }
@@ -66,7 +67,7 @@
   .holdings-table tr:hover td:first-child { background: #f6f8fd; }
 }
 @media (max-width: 760px) {
-  .holdings-summary { gap: 25px; padding: 2px 0 27px; }
+  .holdings-summary { flex-wrap: wrap; gap: 12px 25px; padding: 2px 0 27px; }
   .holdings-summary h2 { font-size: 11px; margin-bottom: 8px; }
   .holdings-summary h2 span { font-size: 9px; margin-left: 3px; }
   .holdings-summary strong { font-size: 24px; letter-spacing: -.6px; }
@@ -77,6 +78,7 @@
   .holdings-panel .table-tools { width: 100%; flex-wrap: nowrap; gap: 8px; }
   .holdings-panel .ui-search { width: auto; min-width: 0; flex: 1; }
   .holdings-panel .filter-select-trigger { width: 110px; flex-shrink: 0; }
+  .holdings-panel .holdings-filter-state .ui-button { min-height: 44px; }
   .holdings-panel .holdings-table { display: block; min-width: 0; }
   .holdings-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .holdings-table thead button { visibility: hidden; }
@@ -90,6 +92,7 @@
   .holdings-table td.holding-arrow { position: absolute; top: 20px; right: 0; }
   .holdings-panel .table-footer { display: flex; flex-wrap: wrap; gap: 8px; }
   .holdings-panel .table-footer > span { display: block; font-size: 10px; }
+  .holdings-panel .table-footer > span:last-child { margin-inline-start: 0; }
 }
 @media (max-width: 360px) {
   .holdings-summary { gap: 20px; }

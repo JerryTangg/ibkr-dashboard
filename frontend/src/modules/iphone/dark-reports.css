@@ -1,0 +1,133 @@
+/* The report's history, record details and date range picker are Base UI
+   portals. Scope the controls to the active report, including those portals. */
+body:has(.iphone.page-reports) {
+  --control-height:44px;
+  & :is(.reports-page,.report-history,.report-detail,.report-calendar) {
+    --muted:var(--ph-muted);
+    --blue:var(--ph-blue);
+    --line:var(--ph-line);
+    --blue-light:var(--ph-selected);
+    font-variant-numeric:tabular-nums;
+    color:var(--ph-ink);
+    background:var(--ph-bg);
+  }
+  & :is(.ui-button--small,.ui-segment,.filter-select-option,.report-main-tabs button,
+      .report-method summary,.report-income-row,.report-row-open) {min-height:44px;}
+  & .filter-select-content {min-width:110px;}
+  & .ui-pagination {padding-inline:0;}
+  & .ui-pagination-pages {flex-wrap:wrap;}
+  & .ui-pagination-pages .ui-button {padding-inline:6px;min-width:min(44px,calc((100vw - 64px) / 7));}
+  & .ui-pagination-pages .ui-page-number[aria-current="page"] {
+    background:var(--blue-light);border-color:var(--ph-line);color:var(--ph-blue);
+  }
+
+  & :is(.report-history,.report-detail) {padding:12px var(--ph-side) 24px;box-shadow:none;}
+  & .report-detail-title {margin-bottom:12px;}
+  & .report-history-open {min-width:0;color:var(--ph-ink);}
+  & .report-history-open svg {color:var(--ph-blue);}
+  & :is(.report-history-open span,.report-detail h3,.report-detail dt,.report-record-source) {overflow-wrap:anywhere;}
+  & .report-detail dl > div {grid-template-columns:minmax(0,2fr) minmax(0,3fr);font-size:14px;}
+  & .report-record-source pre {font-size:12px;background:var(--ph-surface);}
+  & :is(.report-history,.report-detail,.reports-page) [role=alert] {color:var(--ph-loss);}
+
+  & .report-calendar {
+    padding:12px;max-height:min(var(--available-height,100dvh),calc(100dvh - 24px));
+    overflow-y:auto;overscroll-behavior:contain;border-color:var(--ph-edge);box-shadow:none;
+  }
+  & .report-calendar .rdp-root {
+    --rdp-accent-color:var(--ph-blue);
+    --rdp-accent-background-color:var(--blue-light);
+    --rdp-day-width:min(44px,calc((100vw - 54px) / 7));
+    --rdp-day_button-width:var(--rdp-day-width);
+    --rdp-day-height:44px; --rdp-day_button-height:44px;
+    --rdp-nav_button-height:44px; --rdp-nav_button-width:44px;
+  }
+  & .report-calendar thead {background:var(--ph-bg);}
+  & .report-calendar .rdp-day {color:var(--ph-ink);}
+  & .report-calendar .rdp-today:not(.rdp-outside) {color:var(--ph-blue);}
+  & .report-calendar .rdp-month_grid :is(.rdp-range_start,.rdp-range_end) .rdp-day_button {
+    color:var(--ph-bg);background:var(--ph-blue);
+  }
+}
+
+.iphone.page-reports {
+  & .report-request {border-bottom:1px solid var(--ph-line);}
+  & .report-request summary {display:flex;align-items:center;gap:9px;min-height:44px;list-style:none;
+    cursor:pointer;color:var(--ph-blue);font-size:15px;font-weight:540;}
+  & .report-request summary::-webkit-details-marker {display:none;}
+  & .report-request summary svg:last-child {margin-left:auto;}
+  & .report-request[open] summary svg:last-child {transform:rotate(180deg);}
+  & .report-request .report-date-toolbar {padding:9px 0 12px;border:none;}
+  & .report-request .report-notice {margin:0 0 12px;}
+  & .report-request > .ui-button {width:100%;margin-bottom:8px;}
+  & .report-identity {padding:16px 0 10px;gap:12px;}
+  & .report-identity .report-ready {color:var(--ph-gain);}
+  & .period-report-navigation {padding:8px 0 4px;}
+  & .period-report-navigation > button {min-height:44px;font-size:14px;}
+  & .period-reports .report-notice:not(.error) {align-items:center;flex-wrap:nowrap;padding-block:6px;}
+  & .period-reports .report-notice .ui-button {min-height:44px;flex-shrink:0;}
+  & .report-date-toolbar {gap:10px;}
+  & .report-date-toolbar .ui-segmented {gap:4px;}
+  & .report-date-toolbar .ui-segment {flex:1 0 auto;padding-inline:6px;}
+  & .report-date-fields {gap:5px;}
+  & .report-date-fields input {padding-inline:4px;}
+  & .report-date-fields input::-webkit-calendar-picker-indicator {margin:0;padding:0;}
+  & .report-identity > div:last-child {width:100%;}
+  & .report-identity .ui-button {flex-grow:1;}
+  & .report-main-tabs {gap:0;}
+  & .report-main-tabs button {flex:1;font-size:15px;border-bottom-width:2px;}
+  & .report-metrics {gap:10px 16px;padding:12px 0 14px;}
+  & .report-metrics section {border:0;padding:0;}
+  & .report-metrics strong {
+    display:block;font-size:clamp(17px,5.1vw,23px);line-height:1.45;white-space:normal;overflow-wrap:anywhere;
+  }
+  & .report-metrics strong small {display:inline-block;font-size:11px;}
+  & .report-metric-label {min-height:44px;gap:4px;flex-wrap:wrap;}
+  & .report-metrics section:nth-child(n+3) .report-metric-label {min-height:28px;}
+  & .report-metric-label .filter-select-trigger {height:44px;width:68px;padding-inline:6px;gap:4px;font-size:12px;}
+  & .report-chart-header {padding:0;}
+  & .report-chart-canvas {height:clamp(172px,25svh,220px);}
+  & .report-chart-readout {height:auto;min-height:28px;color:var(--ph-ink);}
+  & .report-chart-canvas .recharts-area-area {fill:none;}
+  & .report-chart-canvas .recharts-area-curve {stroke:var(--ph-blue);}
+  & .report-chart-canvas :is(.recharts-area-dot,.recharts-active-dot circle) {fill:var(--ph-blue);stroke:var(--ph-bg);}
+  & .report-chart-canvas .recharts-cartesian-grid-horizontal line {stroke:var(--ph-line);}
+  & .report-chart-canvas .recharts-cartesian-axis-tick-value {fill:var(--ph-muted);}
+  & .report-chart-canvas .recharts-tooltip-cursor {stroke:var(--ph-muted);}
+  & .report-income-row.ui-button {color:var(--ph-ink);padding-inline:0;}
+  & .report-income-row strong {overflow-wrap:anywhere;}
+  & .report-method summary {line-height:44px;color:var(--ph-blue);}
+  & .report-method p {line-height:1.75;font-size:13px;}
+  & .report-categories {margin:12px 0;overscroll-behavior-x:contain;}
+  & .report-reader-tools .filter-select-trigger {flex:1 1 0;min-width:0;}
+
+  /* Keep dates and the button that opens each record in view while the
+     remaining columns scroll. The table retains its original semantics. */
+  & .report-table-scroll table {width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;}
+  & .report-table-scroll :is(th,td) {padding-inline:10px;border-color:var(--ph-line);}
+  & .report-table-scroll th {color:var(--ph-muted);background:var(--ph-surface);}
+  & .report-table-scroll td {color:var(--ph-ink);background:var(--ph-bg);padding-block:3px;}
+  & .report-table-scroll :is(th,td):first-child {
+    position:sticky;left:0;z-index:1;padding-left:4px;border-right:1px solid var(--ph-line);
+  }
+  & .report-table-scroll tr.selected td {background:var(--blue-light);}
+  & .report-row-open {color:var(--ph-blue);padding:0;font-variant-numeric:tabular-nums;}
+}
+
+@media (max-width:364px) {
+  .iphone.page-reports .report-date-fields > span {display:none;}
+  .iphone.page-reports .report-date-toolbar .ui-segment {padding-inline:4px;}
+}
+@media (prefers-color-scheme:dark) {
+  .iphone.page-reports {
+    & .report-date-toolbar .ui-segment {background:var(--ph-surface);}
+    & .ui-segment:not([data-pressed]) {color:var(--ph-muted);}
+    & .ui-segment[data-pressed] {box-shadow:none;}
+    & :is(.report-date-toolbar,.report-categories) .ui-segment:is([data-pressed],:hover) {
+      color:var(--ph-blue);background:var(--ph-selected);
+    }
+    & .report-income-row:hover {background:var(--ph-surface);}
+    & .report-empty > svg {color:var(--ph-blue);}
+  }
+  body:has(.iphone.page-reports) .report-drawer-backdrop {background:#0008;}
+}

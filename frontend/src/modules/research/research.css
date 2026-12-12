@@ -57,6 +57,8 @@
 .research-provenance>span{font-size:11px;color:#788397}
 .research-directories{display:flex;gap:10px 24px;flex-wrap:wrap;margin:12px 0}
 .research-note{font-size:13px;color:#748098;line-height:1.8}
+.research-page .research-observation{font-size:12px;color:#65748a;line-height:1.8;margin:-13px 0 22px}
+.research-trend-name{font-size:12px;color:#4e5d73;margin-top:13px!important}
 .research-period-sources>.research-note{padding-top:8px}
 .research-loading{display:flex;align-items:center;gap:8px;min-height:170px;color:#63718a;font-size:14px}
 .research-issues{display:flex;align-items:center;flex-wrap:wrap;gap:7px 14px;padding:10px 13px;background:#f6f7fc;font-size:13px;line-height:1.7;color:#687790;margin-bottom:20px;border-radius:5px}
@@ -89,9 +91,20 @@
 .research-related-reports{padding-top:17px}
 .research-return-financials{margin:20px 0 0;color:#3d51bf;font-size:13px}
 .research-excerpt,.research-questions{padding-top:23px}
+.research-call-extras,.research-excerpt {font-size:12px;color:#536580;padding-top:13px}
+.research-call-extras summary,.research-excerpt summary {cursor:pointer;min-height:28px;line-height:28px}
 .research-excerpt>.research-note{margin-top:7px}
 .research-excerpt blockquote{margin:12px 0 6px;padding:1px 0 1px 14px;border-left:2px solid #4c62e5;font-size:16px;line-height:1.8;max-width:65ch}
 .research-questions>.research-source-link{display:flex;width:max-content;max-width:100%;padding:9px 0}
+.research-questions>.research-note{margin-top:9px}
+.research-question{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 0;border-bottom:1px solid var(--line)}
+.research-question>div:first-child{min-width:0;overflow-wrap:anywhere}
+.research-question strong{font-size:14px;font-weight:600;display:block}
+.research-question small{display:block;font-size:12px;color:#758198;margin-top:4px}
+.research-copy-name{flex-shrink:0;max-width:48%;text-align:right}
+.research-copy-name>.ui-button{color:#4054b5;border:1px solid #d5dbeb;min-height:36px;font-size:12px;gap:5px;white-space:nowrap}
+.research-copy-name label{display:block;font-size:11px;color:#65748a;margin-top:5px}
+.research-copy-name input{display:block;width:100%;min-width:0;max-width:180px;padding:5px;border:1px solid #cdd5e7;border-radius:4px;font:inherit;font-size:12px;color:#26334b;user-select:text}
 .research-meeting-empty{padding:30px 0}
 .research-meeting-empty>p{font-size:13px;color:#748098;line-height:1.8;margin-top:8px}
 @media(max-width:1000px){.research-table-toolbar{gap:10px;flex-wrap:wrap}.research-calls{grid-template-columns:178px minmax(0,1fr);gap:20px}}
@@ -102,9 +115,9 @@
   .page-stock-research .topbar-right{display:none}
   .page-stock-research main{padding-top:0}
   .research-back{min-height:42px;margin-left:38px}
-  .research-identity{gap:7px;display:block;padding:10px 0 18px}
+  .research-identity{gap:10px;display:flex;align-items:baseline;padding:14px 0 18px}
   .research-identity h1{font-size:22px}
-  .research-identity span{display:block;margin-top:7px;font-size:12px}
+  .research-identity span{display:inline-block;margin-top:0;font-size:12px}
   .research-tabs{gap:10px;margin-bottom:17px}
   .research-tabs .ui-button{font-size:14px;padding:7px 9px;min-height:43px}
   .research-controls{justify-content:space-between;gap:12px;margin-bottom:17px}
@@ -141,8 +154,13 @@
   .research-methodology{order:5;font-size:11px}
   .research-provenance{order:6}.research-financials>.research-directories{order:7}
   .research-calls{display:block}
+  .research-call-heading{display:none}
+  .research-meeting{padding:12px 0}
+  .research-mobile-meeting-select{width:100%;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--line)}
+  .research-mobile-meeting-select select{border:0;text-align:right;font-size:14px}
   .research-meeting-index{display:none}
   .research-mobile-meeting-select{display:flex;width:max-content;max-width:100%;margin-bottom:20px}
+  .research-call-reader .research-mobile-meeting-select{width:100%;justify-content:space-between}
   .research-call-heading h2{font-size:17px}
   .research-call-heading{padding-bottom:16px}
   .research-material-rows strong{font-size:13px}

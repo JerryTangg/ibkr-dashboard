@@ -1,0 +1,128 @@
+@import './appearance.css';
+@import './recovery.css';
+@import './dark-portfolio.css';
+@import './dark-analysis.css';
+@import './dark-watchlist.css';
+@import './dark-reports.css';
+@import './dark-cash-data.css';
+@import './dark-research.css';
+
+/* Only the signed-in iPhone layout opts in. Navigation and Face ID are native. */
+.iphone {
+  --ink:var(--ph-ink); --green:var(--ph-gain); --red:var(--ph-loss);
+  color:var(--ph-ink); min-height:100dvh; background:var(--ph-bg);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  -webkit-tap-highlight-color:transparent;
+}
+.iphone .workspace {margin:0 auto;max-width:850px;position:relative;}
+.iphone .workspace>main {padding:0 18px 28px;max-width:none;}
+.iphone .workspace>main:has(.phone-overview) {padding-inline:var(--ph-side);}
+.iphone .account-update-status {color:var(--ph-muted);}
+.iphone .account-update-status.done {color:var(--ph-gain);}
+.iphone .account-update-status.attention {color:var(--ph-loss);}
+/* A brief successful check shares the same 44pt slot as the date. */
+.iphone .workspace:has(>main>.inline-update:first-child) .phone-overview-title {padding-bottom:20px;}
+.iphone .workspace>main>.inline-update:first-child {
+  position:absolute;inset:38px auto auto var(--ph-side);font-size:12px;line-height:18px;gap:4px;margin:0;
+}
+.iphone .workspace input:not([type=checkbox],[type=radio]) {font-size:16px;}
+.iphone :is(.phone-head,.phone-overview,.phone-menu) :is(button,a,summary) {
+  cursor:pointer;touch-action:manipulation;
+}
+.iphone :is(.phone-head,.phone-overview,.phone-menu) :is(button,a,summary):focus-visible {
+  outline:2px solid var(--ph-blue);outline-offset:1px;border-radius:6px;
+}
+.iphone :is(.phone-head,.phone-menu) :is(button,a):active {transform:scale(.98);}
+.iphone .phone-overview button:active {color:var(--ph-blue);}
+.phone-head {display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px var(--ph-side);min-height:72px;}
+.phone-asof {display:block;color:var(--ph-muted);font-size:14px;font-weight:500;line-height:22px;font-variant-numeric:tabular-nums;}
+.phone-head h1:not(.sr-only) {flex:1;letter-spacing:-.7px;color:var(--ph-ink);
+  font:700 27px/1.2 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;margin:0;}
+/* Reserve the translucent material for stand-alone header actions. */
+.phone-head button {
+  display:flex;gap:7px;align-items:center;justify-content:center;min-width:44px;min-height:44px;
+  border-radius:28px;padding:0 14px;font-size:15px;color:var(--ph-ink);font-weight:570;
+  background:var(--ph-control);border:1px solid var(--ph-edge);
+  box-shadow:0 2px 5px #19284d0c,inset 0 1px 1px #ffffff50;
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+}
+.phone-head button:first-child {padding:0;}
+.iphone .holdings-summary,.iphone .options-summary {
+  background:var(--ph-bg);padding:8px 0 20px;border-bottom:1px solid var(--ph-line);gap:16px;
+}
+.iphone .holdings-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:17px;}
+.iphone .holdings-summary h2,.iphone .options-summary h2 {color:var(--ph-muted);font-size:13px;}
+.iphone .holdings-summary strong,.iphone .options-summary .options-metric-value {overflow-wrap:anywhere;font-size:clamp(18px,5.45vw,26px);}
+.iphone .holdings-panel .filter-select-trigger {min-height:44px;border-radius:24px;}
+.iphone .options-view .options-tabs {border:none;padding-bottom:0;}
+.iphone .holdings-panel .table-toolbar {gap:12px;}
+.iphone .options-tabs .ui-segmented {width:100%;}
+.iphone .options-toolbar .ui-segmented {min-width:55%;}
+.iphone :is(.options-toolbar,.options-tabs,.holdings-panel) .ui-segmented,
+.iphone .watchlist .wl-filters {
+  display:flex;align-items:center;gap:0;padding:0;border:0;border-radius:0;background:var(--ph-bg);
+  border-bottom:1px solid var(--ph-line);
+}
+.iphone :is(.options-tabs,.options-toolbar,.holdings-panel) .ui-segmented .ui-segment,
+.iphone .watchlist .wl-filters .ui-button {
+  flex:1;justify-content:center;min-height:44px;font-size:14px;font-weight:500;padding:3px;white-space:nowrap;
+  gap:4px;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--ph-muted);background:var(--ph-bg);box-shadow:none;
+}
+.iphone :is(.options-tabs,.options-toolbar,.holdings-panel) .ui-segmented .ui-segment[aria-pressed=true],
+.iphone .watchlist .wl-filters .ui-button[aria-pressed=true] {
+  color:var(--ph-blue);font-weight:620;border-bottom-color:var(--ph-blue);
+}
+.iphone :is(.holdings-panel,.options-toolbar,.options-tabs) .ui-segment[data-pressed]::after {display:none;}
+.iphone .wl-top {border-bottom:none;}
+.iphone .wl-input,.iphone .ui-search {border-radius:23px;min-height:44px;border-color:var(--control-border);background:var(--ph-bg);}
+.iphone .wl-pop,.iphone .wl-results {border-radius:19px;}
+.iphone .wl-pop .ui-button {min-height:44px;}
+.iphone .kline-page .kline-toolbar .kline-intervals .ui-button[aria-pressed=true] {background:var(--ph-selected,#edf1ff);color:var(--ph-blue);box-shadow:none;}
+.phone-menu {display:grid;gap:28px;margin-top:8px;}
+.phone-menu :is(button,a) {width:100%;padding:0 6px;display:flex;align-items:center;gap:12px;min-height:62px;font-weight:520;color:var(--ph-ink);font-size:16px;}
+.phone-menu button+button {border-top:1px solid var(--ph-line);}
+.phone-menu button svg {color:var(--ph-blue);}
+.phone-menu button svg:last-child {margin-left:auto;color:var(--ph-muted);}
+.phone-menu a {justify-content:center;color:var(--ph-loss);border-block:1px solid var(--ph-line);}
+@media(max-width:760px) {
+  .iphone .holdings-table tbody tr {grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px;}
+  .iphone .holdings-table td>strong {font-size:14px;white-space:normal;overflow-wrap:anywhere;}
+  .iphone .holdings-table .holding-cell-label,.iphone .options-table .option-cell-label {font-size:12px;color:var(--ph-muted);}
+  .iphone .holdings-table td>small {font-size:11px;white-space:normal;}
+  .iphone .holdings-table .holding-symbol strong {font-size:17px;}
+  .iphone .options-toolbar {gap:10px;}
+}
+@media(max-width:364px) {
+  .iphone {--ph-side:16px;}
+  .iphone .workspace>main {padding-inline:12px;}
+  .iphone .holdings-summary {gap:10px;}
+  .iphone :is(.options-tabs,.options-toolbar,.holdings-panel) .ui-segmented .ui-segment,
+  .iphone .watchlist .wl-filters .ui-button {font-size:12px;gap:2px;}
+  .iphone .holdings-table tbody tr {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+  .iphone .phone-head button {background:var(--ph-bg);box-shadow:none;border-color:var(--ph-muted);-webkit-backdrop-filter:none;backdrop-filter:none;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .iphone *::before,.iphone *::after {animation:none!important;transition:none!important;}
+  .iphone :is(.phone-head,.phone-menu) :is(button,a):active {transform:none;}
+}
+
+/* Keep the detail sheet on the same opaque surface as its opener. */
+.iphone .drawer-backdrop {backdrop-filter:none;}
+.iphone .detail-drawer,.iphone .drawer-top {color:var(--ph-ink);background:var(--ph-bg);box-shadow:none;}
+.iphone .drawer-top {padding:10px var(--ph-side);font-size:16px;font-weight:600;border-color:var(--ph-line);}
+.iphone .drawer-top button {min-width:44px;min-height:44px;color:var(--ph-ink);}
+.iphone .drawer-instrument,.iphone .detail-info,.iphone .drawer-section {padding-inline:var(--ph-side);}
+.iphone .drawer-instrument h2,.iphone .drawer-section h3,.iphone .trade-event strong,
+.iphone .detail-drawer .detail-info strong:not(.positive,.negative) {color:var(--ph-ink);}
+.iphone .detail-drawer :is(.detail-asof,.drawer-instrument p,.detail-metrics span,.detail-metrics small,
+  .detail-info span,.trade-event small,.trade-event p,.trade-event span,.info-note) {color:var(--ph-muted);}
+.iphone .detail-drawer .detail-metrics {padding:16px 0;gap:12px;background:var(--ph-bg);margin:0 var(--ph-side) 14px;
+  border-block:1px solid var(--ph-line);border-radius:0;}
+.iphone .detail-drawer .detail-metrics strong {overflow-wrap:anywhere;font-size:clamp(17px,5.4vw,23px);}
+.iphone .detail-metrics small {display:block;margin:0;}
+.iphone .detail-info>div {border-color:var(--ph-line);}
+.iphone .detail-drawer .info-note.compact,.iphone .drawer-section h3>span {background:var(--ph-bg);color:var(--ph-muted);}
+.iphone .trade-event strong,.iphone .trade-event span,.iphone .trade-event small {font-size:13px;}

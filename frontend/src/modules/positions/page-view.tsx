@@ -1,25 +1,32 @@
 import type {PositionsData} from '@backend/ledger-view-types';
 'use client';
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 import {ArrowDown, ArrowUp, ArrowUpDown, ChevronRight} from 'lucide-react';
 import type {Position, Row} from '@backend/accounting';
 import type {PositionAverageCosts} from '@backend/position-average-cost';
 import {Button, SearchField, SegmentedControl} from '../shared/controls';
-import {CurrencyFilter} from '../shared/filter-select';
+import {ALL_CURRENCIES, CurrencyFilter} from '../shared/filter-select';
 import {dec, money, signed, date, quantity, color, company, Empty} from '../shared/ui';
-import {displaySymbol, positionRatios, sortPositions, type PositionSort} from './presentation';
+import {displaySymbol, filterPositions, positionRatios, sortPositions, type PositionSort} from './presentation';
 import {holdingQuote} from './quote-presentation';
 import type {MarketState} from '../shared/market-panel';
 import {CashBalances} from '../cash/balances';
 import './positions.css';
 
+const categories = [
+  {value: 'all', label: '全部'},
+  {value: 'STK', label: '股票与 ETF'},
+  {value: 'OPT', label: '期权'},
+] as const;
+
 function price(value: string | ReturnType<typeof dec> | null) {
   return value === null ? '—' : dec(value).toNumber().toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4});
 }
 
-export function PositionTable({positions, nav, averageCosts, snapshotId, reportDate, market, sort, onSort, onDetail}: {
+export function PositionTable({positions, nav, averageCosts, snapshotId, reportDate, market, sort, onSort, onDetail, emptyLabel = '没有符合条件的持仓'}: {
   positions: Position[]; nav: string;
   averageCosts?: PositionAverageCosts;
+  emptyLabel?: string;
   snapshotId: string; reportDate: string; market: MarketState;
   sort: {key: PositionSort; direction: 'asc' | 'desc'}; onSort: (key: PositionSort) => void; onDetail: (row: Row) => void;
 }) {
@@ -49,28 +56,46 @@ export function PositionTable({positions, nav, averageCosts, snapshotId, reportD
         <td className="holding-arrow"><ChevronRight size={15} aria-hidden="true"/></td>
       </tr>;
     })}</tbody>
-  </table>{!positions.length && <Empty>没有符合条件的持仓</Empty>}</div>;
+  </table>{!positions.length && <Empty>{emptyLabel}</Empty>}</div>;
 }
 
 export function Positions({data, market, onDetail, onCashActivity}: {data: PositionsData; market: MarketState; onDetail: (position: Row) => void; onCashActivity: () => void}) {
-  const [filter, setFilter] = useState('全部'), [currency, setCurrency] = useState('全部币种'), [query, setQuery] = useState('');
+  const [category, setCategory] = useState<typeof categories[number]['value']>('all');
+  const [currency, setCurrency] = useState(ALL_CURRENCIES), [query, setQuery] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
   const [sort, setSort] = useState<{key: PositionSort; direction: 'asc' | 'desc'}>({key: 'baseValue', direction: 'desc'});
   const latest = data.latest;
-  const positions = sortPositions(latest.positions.filter(p => (filter === '全部' || (filter === '期权' ? p.assetCategory === 'OPT' : p.assetCategory === 'STK'))
-    && (currency === '全部币种' || p.currency === currency)
-    && [p.symbol, displaySymbol(p), p.description, p.underlyingSymbol].join(' ').toLowerCase().includes(query.trim().toLowerCase())), sort.key, sort.direction, data.averageCosts?.byConid);
+  const {active, matches} = filterPositions(latest.positions, category === 'all' ? null : category, currency === ALL_CURRENCIES ? null : currency, query);
+  const positions = sortPositions(matches, sort.key, sort.direction, data.averageCosts?.byConid);
   const unrealized = data.averageCosts?.totalUnrealizedBase ?? null;
-  const filtered = currency !== '全部币种' || !!query;
+  const countLabel = active ? `筛选结果 · ${positions.length} 个持仓` : `共 ${positions.length} 个持仓`;
+  function clearFilters() {
+    setCategory('all');
+    setCurrency(ALL_CURRENCIES);
+    setQuery('');
+    searchInput.current?.focus();
+  }
   return <div className="positions-view">
-    <section className="holdings-summary" aria-label="持仓概况">
-      <div><h2>持仓市值 <span>USD</span></h2><strong>{money(latest.positionsBase)}</strong></div>
-      <div title={data.averageCosts?.issue || '按当前持仓平均成本计算，折合 USD'}><h2>持仓盈亏 <span>USD</span></h2><strong className={unrealized === null ? '' : color(unrealized)}>{unrealized === null ? '—' : signed(unrealized)}</strong></div>
+    <section className="holdings-summary" aria-label="全部持仓概况">
+      <div><h2>全部持仓市值 <span>USD</span></h2><strong>{money(latest.positionsBase)}</strong></div>
+      <div title={data.averageCosts?.issue || '按当前持仓平均成本计算，折合 USD'}><h2>全部持仓盈亏 <span>USD</span></h2><strong className={unrealized === null ? '' : color(unrealized)}>{unrealized === null ? '—' : signed(unrealized)}</strong></div>
     </section>
     <section className="panel holdings-panel">
-      <div className="table-toolbar"><SegmentedControl label="持仓类型" value={filter} onValueChange={setFilter} options={['全部', '股票与 ETF', '期权'].map(value => ({value, label: value, count: latest.positions.filter(p => value === '全部' || (value === '期权' ? p.assetCategory === 'OPT' : p.assetCategory === 'STK')).length}))}/><div className="table-tools"><SearchField label="搜索持仓" placeholder="搜索代码或名称" value={query} onValueChange={setQuery}/><CurrencyFilter ariaLabel="按币种筛选" value={currency} onValueChange={setCurrency} currencies={[...new Set(latest.positions.map(p => p.currency))]}/></div></div>
-      {filtered && <div className="holdings-filter-state"><span>找到 {positions.length} 个持仓</span><Button variant="ghost" size="small" onClick={() => {setFilter('全部'); setCurrency('全部币种'); setQuery('');}}>清除筛选</Button></div>}
-      <PositionTable positions={positions} nav={latest.nav} averageCosts={data.averageCosts} snapshotId={data.snapshotId} reportDate={latest.date} market={market} sort={sort} onSort={key => setSort(current => ({key, direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc'}))} onDetail={onDetail}/>
-      <div className="table-footer"><span role="status">共 {positions.length} 个持仓</span><span>成本价、持仓盈亏和收益率按平均成本计算 · 截至 {date(latest.date)}</span></div>
+      <div className="table-toolbar">
+        <SegmentedControl label="持仓类型" value={category} onValueChange={setCategory} options={categories.map(item => ({
+          ...item, count: item.value === 'all' ? latest.positions.length : latest.positions.filter(p => p.assetCategory === item.value).length,
+        }))}/>
+        <div className="table-tools">
+          <SearchField inputRef={searchInput} label="搜索持仓" placeholder="搜索代码或名称" value={query} onValueChange={setQuery}/>
+          <CurrencyFilter ariaLabel="按币种筛选" value={currency} onValueChange={setCurrency} currencies={[...new Set(latest.positions.map(p => p.currency))]}/>
+        </div>
+      </div>
+      <div className={active ? 'holdings-filter-state' : 'sr-only'}>
+        <span role="status" aria-atomic="true">{countLabel}</span>
+        {active && <Button variant="ghost" size="small" onClick={clearFilters}>清除筛选</Button>}
+      </div>
+      <PositionTable positions={positions} nav={latest.nav} averageCosts={data.averageCosts} snapshotId={data.snapshotId} reportDate={latest.date} market={market} sort={sort} onSort={key => setSort(current => ({key, direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc'}))} onDetail={onDetail} emptyLabel={active ? '没有符合条件的持仓' : '暂无持仓'}/>
+      <div className="table-footer">{!active && <span aria-hidden="true">{countLabel}</span>}<span>成本价、持仓盈亏和收益率按平均成本计算 · 截至 {date(latest.date)}</span></div>
     </section>
     <div id="cash" className="holdings-cash"><CashBalances latest={latest} onActivity={onCashActivity}/></div>
   </div>;

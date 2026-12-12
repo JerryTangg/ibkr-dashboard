@@ -6,8 +6,8 @@ import {SegmentedControl, Button} from '../shared/controls';
 import {FilterSelect} from '../shared/filter-select';
 import {money, signed, color, date} from '../shared/ui';
 
-export function ReportOverview({report, onIncome}: {report: ReportMetadata; onIncome: (group: string) => void}) {
-  const [method, setMethod] = useState<'twr' | 'mwr'>('twr'), [mode, setMode] = useState<'return' | 'nav'>('return'), [index, setIndex] = useState<number | null>(null);
+export function ReportOverview({report, onIncome, initialMethod = 'twr', initialMetric = 'return'}: {report: ReportMetadata; onIncome: (group: string) => void; initialMethod?: 'twr' | 'mwr'; initialMetric?: 'return' | 'nav'}) {
+  const [method, setMethod] = useState<'twr' | 'mwr'>(initialMethod), [mode, setMode] = useState<'return' | 'nav'>(initialMetric), [index, setIndex] = useState<number | null>(null);
   const o = report.overview, currency = o.currency;
   const points = useMemo(() => o.points.map(p => ({...p, timestamp: Date.parse(`${p.date.slice(0, 4)}-${p.date.slice(4, 6)}-${p.date.slice(6)}T00:00:00Z`), value: p[mode === 'nav' ? 'nav' : method] === null ? null : Number(p[mode === 'nav' ? 'nav' : method])})), [o.points, mode, method]);
   const current = index === null ? undefined : points[index];
@@ -42,6 +42,6 @@ export function ReportOverview({report, onIncome}: {report: ReportMetadata; onIn
         {item.issue && <span className="report-income-issue">{item.issue}</span>}
       </Button>)}
     </section>
-    <details className="report-method"><summary>口径说明</summary><p>期间收益与净资产按 IBKR 报表数据展示，净入金单独计算。TWR 连乘本期间日收益；MWR 使用 Modified Dietz，以日末资金流及自然日权重计算，均不年化。期初净资产 {o.opening === null ? '暂不可用' : money(o.opening) + ' ' + currency}。</p><p>收支分类不等于完整的投资收益分解。缺少日报、应计或字段时，相关指标不可用；报表历史价格与当前行情分开。</p></details>
+    <details className="report-method"><summary>口径说明</summary><p>期间收益与净资产按 IBKR 报表数据展示，净入金单独计算。TWR 连乘本期间日收益；MWR 使用 Modified Dietz，以日末资金流及自然日权重计算，均不年化。期初净资产 {o.opening === null ? '暂不可用' : money(o.opening) + ' ' + currency}。{o.openingDate && <>期初日 {date(o.openingDate)}，{o.openingBasis === 'previous-valuation' ? '来自图表快照的前次估值' : '按首个收益日前一自然日计权'}。</>}</p><p>收支分类不等于完整的投资收益分解。缺少日报、应计或字段时，相关指标不可用；报表历史价格与当前行情分开。</p></details>
   </div>;
 }

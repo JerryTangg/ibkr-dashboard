@@ -1,0 +1,78 @@
+/* The analysis view reuses the desktop reporting components. Keep their dark
+   tokens local to this view, including the legend and the plotted SVG marks. */
+@media (prefers-color-scheme: dark) {
+  .iphone.page-overview .portfolio-overview {
+    --analysis-account: var(--ph-blue);
+    --analysis-spy: #51d5c8;
+    --analysis-qqq: #f5b75e;
+    --analysis-holding-1: #6b89ff;
+    --analysis-holding-2: #38bfaf;
+    --analysis-holding-3: #b08ae9;
+    --analysis-holding-4: #f0aa43;
+    --analysis-holding-5: #df729e;
+    --analysis-holding-6: #65b6dc;
+    --analysis-holding-7: #8594ae;
+    --blue: var(--ph-blue);
+    color: var(--ph-ink);
+    background: var(--ph-bg);
+
+    & :is(.account-figure, .asset-chart-toolbar, .asset-period-report, .holdings-allocation),
+    & .overview-holdings-table :is(th, td) { border-color: var(--ph-line); }
+    & :is(.account-figure h2, .overview-holdings-table th, .overview-no-holdings,
+      .asset-chart-tab, .asset-chart-nav-readout span, .asset-chart-nav-readout small,
+      .asset-chart-empty, .asset-chart-notice, .asset-chart-notices, .asset-chart-explanation,
+      .holdings-distribution-heading p, .holdings-distribution-center span, .holdings-distribution-center small,
+      .holdings-distribution-readout, .holdings-distribution-readout small,
+      .holdings-distribution-empty, .holdings-distribution-info-button) { color: var(--ph-muted); }
+    & :is(.principal .account-number, .overview-section-heading h2, .asset-chart-nav-readout strong,
+      .holdings-distribution-heading h2, .holdings-distribution-center, .holdings-distribution-legend button,
+      .holdings-distribution-readout strong, .overview-holdings-table td, .overview-holdings-table strong) {
+      color: var(--ph-ink);
+    }
+    & :is(.positive, .negative) { font-variant-numeric: tabular-nums; }
+    & :is(.asset-chart-tab[data-active], .asset-chart-tab:hover, .asset-period-report,
+      .asset-chart-notice button, .asset-chart-notices button, .asset-chart-empty button,
+      .asset-chart-explanation[open] summary) { color: var(--ph-blue); }
+    & .asset-period-report[aria-disabled="true"] { color: var(--ph-muted); }
+    & .asset-chart-ranges .ui-segmented { background: var(--ph-bg); }
+    & .asset-chart-ranges .ui-segment { background: var(--ph-bg); color: var(--ph-muted); }
+    & .asset-chart-ranges .ui-segment:is([data-pressed], :hover) {
+      color: var(--ph-blue); background: var(--ph-selected); box-shadow: none;
+    }
+    & .asset-chart-method .filter-select-trigger {
+      background: var(--ph-surface); color: var(--ph-ink); border-color: var(--ph-line);
+    }
+    & .asset-chart-method .filter-select-trigger:is(:hover, [data-popup-open]) { border-color: var(--ph-blue); }
+    & .asset-chart-explanation > div { background: var(--ph-surface); }
+
+    & .benchmark-readout > span { color: var(--ph-ink); }
+    & .benchmark-readout:first-child i { color: var(--analysis-account); }
+    & .benchmark-readout:nth-child(2) i { color: var(--analysis-spy); }
+    & .benchmark-readout:nth-child(3) i { color: var(--analysis-qqq); }
+    & .benchmark-toggle { opacity: 1; }
+    & .benchmark-toggle[aria-pressed="false"] :is(span, strong) { color: var(--ph-muted); }
+    & .benchmark-toggle[aria-pressed="false"] i { background: var(--ph-bg); border: 1px solid currentColor; }
+    & .asset-chart-canvas .recharts-cartesian-grid-horizontal line { stroke: var(--ph-line); }
+    & .asset-chart-canvas .recharts-cartesian-axis-tick-value { fill: var(--ph-muted); }
+    & .asset-chart-canvas .recharts-reference-line-line { stroke: #717c93; }
+    & .asset-chart-canvas .recharts-tooltip-cursor { stroke: var(--ph-muted); }
+    & .asset-chart-canvas :is(.recharts-active-dot circle, .recharts-line-dot),
+    & .holdings-distribution-donut .recharts-sector { stroke: var(--ph-bg); }
+    & .asset-chart-tooltip {
+      background: var(--ph-surface); border-color: var(--ph-line); color: var(--ph-ink); box-shadow: none;
+    }
+    & .asset-chart-tooltip :is(time, button, dt, dd small, span) {
+      color: var(--ph-muted); border-color: var(--ph-line);
+    }
+    & .asset-tooltip-issue { color: var(--ph-warn); }
+    & .holdings-distribution-legend button:is(:hover, [data-selected]),
+    & .holdings-distribution-info-button:is(:hover, :focus-visible),
+    & .overview-holdings-table tbody tr:is(:hover, :focus-visible) { background: var(--ph-selected); }
+  }
+
+  /* Base UI portals this note directly into the document body. */
+  body:has(.iphone.page-overview .portfolio-overview) .holdings-distribution-info-popup {
+    background: var(--ph-surface, #191d27); color: var(--ph-ink, #f6f7fb);
+    border-color: var(--ph-line, #333848); box-shadow: none;
+  }
+}

@@ -168,3 +168,7 @@
 .reports-page {overflow-x:clip;}
 .report-reader,.report-table-scroll {min-width:0; max-width:100%;}
 .reports-page {overflow-x:hidden;}
+.period-report-navigation {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:0 0 15px;}
+.period-report-navigation > .ui-button {padding-left:0; padding-right:0; font-size:12px;}
+.period-report-dates {color:var(--muted); font-size:13px; margin-bottom:14px; font-variant-numeric:tabular-nums;}
+.report-settings-return {margin-bottom:12px;}

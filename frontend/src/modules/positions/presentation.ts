@@ -15,6 +15,16 @@ export function displaySymbol(position: Row) {
     ? position.symbol.padStart(5, '0') : position.symbol;
 }
 
+export function filterPositions(positions: Position[], category: string | null, currency: string | null, query: string) {
+  const search = query.trim().toLowerCase();
+  const active = Boolean(category || currency || search);
+  const matches = active ? positions.filter(p =>
+    (!category || p.assetCategory === category) && (!currency || p.currency === currency)
+    && [p.symbol, displaySymbol(p), p.description, p.underlyingSymbol].join(' ').toLowerCase().includes(search)
+  ) : positions;
+  return {active, matches};
+}
+
 export type PositionSort = 'symbol' | 'quantity' | 'baseValue' | 'unrealized' | 'weight';
 export function sortPositions(positions: Position[], key: PositionSort, direction: 'asc' | 'desc', averages?: PositionAverageCosts['byConid']) {
   return [...positions].sort((a, b) => {

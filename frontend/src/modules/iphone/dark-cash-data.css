@@ -1,0 +1,122 @@
+/* Keep both appearances on the same layout. Ledger rows have six fields,
+   including the source identifier and the separate settlement date. */
+.iphone:is(.page-cash-transactions,.page-data) {
+  & :is(.ui-button,.ui-input,.filter-select-trigger) {min-height:44px;font-size:14px;}
+  & summary {min-height:44px;cursor:pointer;touch-action:manipulation;}
+  & summary:focus-visible {outline:2px solid var(--ph-blue);outline-offset:2px;border-radius:4px;}
+}
+
+.iphone.page-cash-transactions {
+  & .cash-transactions-back {margin:8px 0 12px;}
+  & .cash-transactions-back .ui-button {color:var(--ph-blue);font-size:15px;}
+  & :is(.cash-ledger,.accrual-panel) {
+    background:var(--ph-bg);border:0;border-radius:0;box-shadow:none;margin-bottom:0;
+  }
+  & .cash-ledger-toolbar {padding:0 0 14px;gap:16px;border-color:var(--ph-line);}
+  & .cash-ledger-heading h2 {font-size:27px;font-weight:700;letter-spacing:-.7px;}
+  & .cash-result-count {background:none;color:var(--ph-muted);font-size:13px;padding:0;}
+  & .cash-ledger-toolbar p {color:var(--ph-muted);font-size:13px;line-height:1.55;}
+  & .cash-filters .filter-select-trigger {border-radius:22px;padding-inline:13px;box-shadow:none;}
+  & .cash-filter-summary {
+    color:var(--ph-muted);background:var(--ph-bg);border:0;border-bottom:1px solid var(--ph-line);
+    font-size:13px;padding:2px 0;overflow-wrap:anywhere;
+  }
+  & .cash-filter-summary .ui-button {padding-inline:4px;color:var(--ph-blue);}
+
+  /* Retain the table and its column headers for assistive technology.
+     The displayed cells reflow without a horizontal scroll gesture. */
+  & .cash-ledger-table {display:block;min-width:0;white-space:normal;}
+  & .cash-ledger-table thead {
+    position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap;
+  }
+  & .cash-ledger-table tbody {display:block;}
+  & .cash-ledger-table tbody tr {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;
+    grid-template-areas:"kind amount" "kind currency" "date settled" "source source";
+    padding:15px 0;line-height:1.35;
+  }
+  & .cash-ledger-table tr+tr {border-top:1px solid var(--ph-line);}
+  & .cash-ledger-table td {
+    min-width:0;overflow-wrap:anywhere;padding:0;border:0;color:var(--ph-muted);font-size:13px;
+  }
+  & .cash-ledger-table .cash-kind {grid-area:kind;color:var(--ph-ink);}
+  & .cash-event {gap:6px;align-items:flex-start;}
+  & .cash-event strong {font-size:16px;font-weight:610;}
+  & .cash-event small {font-size:13px;color:var(--ph-muted);margin-top:3px;}
+  & .cash-event .event-icon {width:18px;height:22px;background:none;}
+  & .cash-event .in {color:var(--ph-gain);}
+  & .cash-event .out {color:var(--ph-loss);}
+  & .cash-ledger-table .cash-amount {grid-area:amount;text-align:right;font-size:17px;font-weight:610;}
+  & .cash-currency {grid-area:currency;text-align:right;}
+  & .currency-label {font-size:13px;letter-spacing:0;color:var(--ph-muted);}
+  & .cash-date {grid-area:date;margin-top:5px;}
+  & .cash-settled {grid-area:settled;text-align:right;margin-top:5px;}
+  & .cash-ledger-table .source-id {grid-area:source;font-size:12px;}
+  & .cash-cell-label {display:inline;margin-right:6px;font:13px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;}
+
+  & .ui-pagination {padding:10px 0;gap:8px;border-color:var(--ph-line);}
+  & .ui-pagination-summary {color:var(--ph-muted);font-size:13px;}
+  & .ui-pagination-pages {flex-wrap:wrap;gap:2px;}
+  & .ui-pagination-pages:has(>button:first-child:disabled):has(>button:last-child:disabled) {display:none;}
+  & .ui-pagination-pages .ui-button {min-width:44px;}
+  & .ui-pagination .ui-page-number[aria-current] {
+    background:var(--ph-selected);border-color:transparent;color:var(--ph-blue);
+  }
+
+  & .cash-settlement {margin-top:12px;border-top:1px solid var(--ph-line);}
+  & .cash-settlement summary {color:var(--ph-ink);font-size:17px;font-weight:600;padding:16px 0;}
+  & .cash-settlement-table :is(th,td) {
+    font-size:14px;padding:12px 4px;border-color:var(--ph-line);color:var(--ph-ink);
+    white-space:normal;overflow-wrap:anywhere;
+  }
+  & .cash-settlement-table thead th {background:var(--ph-surface);color:var(--ph-muted);font-size:13px;}
+  & .cash-settlement-table tr>:first-child {width:22%;}
+  & .cash-settlement .info-note {font-size:13px;line-height:1.55;color:var(--ph-muted);}
+  & .cash-settlement .info-note svg {color:var(--ph-muted);margin-top:2px;flex-shrink:0;}
+  & .accrual-panel {padding:0;gap:12px;grid-template-columns:minmax(0,1fr);}
+  & .accrual-panel h2 {font-size:17px;}
+  & .accrual-panel :is(p,div>span) {font-size:13px;color:var(--ph-muted);}
+  & .accrual-panel>div:not(:first-child) {display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;}
+  & .accrual-panel>div>strong {margin:0 0 0 auto;font-size:15px;color:var(--ph-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+  & .accrual-panel>div:last-child {border-top:1px solid var(--ph-line);padding-top:12px;}
+}
+
+.iphone.page-data {
+  & .data-connections {
+    --muted:var(--ph-muted);--line:var(--ph-line);--blue:var(--ph-blue);
+    gap:18px;grid-template-columns:minmax(0,1fr);line-height:1.55;
+  }
+  & :is(.data-connection-panel,.data-account-panel) {border:0;border-radius:0;background:var(--ph-bg);}
+  & .data-section-heading {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:0 0 16px;
+  }
+  & .data-section-heading>div,.data-account-panel>summary>span:first-child {display:contents;}
+  & .data-section-heading p,.data-account-panel>summary small {grid-column:1/-1;grid-row:2;font-size:14px;margin:0;}
+  & .data-section-heading .ui-button {grid-column:2;grid-row:1;}
+  & .data-provider-list {padding:0;}
+  & .data-provider-info strong {font-size:16px;}
+  & .data-connection-state.offline {color:var(--ph-loss);}
+  & :is(.data-provider-message,.data-connection-note) {
+    font-size:14px;margin:0;padding:12px 14px;line-height:1.6;
+    color:var(--ph-muted);background:var(--ph-surface);
+  }
+  & .data-provider-details[open] .data-provider-message {margin-bottom:10px;}
+  & .data-account-panel {border-top:1px solid var(--ph-line);}
+  & .data-account-panel>summary {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:18px 0;
+  }
+  & .data-account-panel>summary strong {font-size:18px;}
+  & .data-account-action {grid-column:2;grid-row:1;font-size:14px;}
+  & .data-account-body {padding:0;}
+  & .data-account-description {font-size:14px;}
+  & .data-account-toolbar {flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px;}
+  & .data-account-toolbar strong {font-size:16px;}
+  & .data-account-form {background:var(--ph-bg);border:0;border-top:1px solid var(--ph-line);border-radius:0;padding:18px 0 0;}
+  & .data-account-fields {grid-template-columns:minmax(0,1fr);}
+  & .data-account-fields label {font-size:14px;}
+  & .data-account-form-actions {flex-wrap:wrap;}
+  & :is(.data-account-help,.data-account-hint,.data-account-form>.negative,.data-account-form-actions>span,footer) {
+    font-size:13px;line-height:1.6;color:var(--ph-muted);
+  }
+  & footer>span:last-child {white-space:normal;}
+}

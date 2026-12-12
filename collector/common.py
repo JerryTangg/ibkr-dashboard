@@ -65,3 +65,13 @@ class Feed:
     def reset(self):
         with self.lock:
             self.quotes = {i['conid']: empty_quote(i) for i in self.instruments}
+
+
+def runtime_directory():
+    """Owner-only local process state; system services use their StateDirectory."""
+    import os
+    from pathlib import Path
+    configured = os.environ.get('FOMO_COLLECTOR_RUNTIME')
+    runtime = Path(configured) if configured else Path(__file__).resolve().parents[1] / 'private'
+    runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return runtime

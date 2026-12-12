@@ -1,44 +1,31 @@
-# 本地运行与恢复
+# 开发、验证与恢复
 
-公开说明不包含个人运行记录、站点标识、账户日期范围、金额、权限或秘密配置值。
+本文件只说明通用运行方法。个人报表、金额、日志、凭证和站点身份保存在忽略的 private/、.dev.vars、.wrangler/。
 
-## 初始化与迁移
+## 本地开发
 
-安装 Node.js 24 依赖后，使用本地 Wrangler 与 D1。首次初始化按顺序应用 `drizzle/` 中 0000 至 0005 的 SQL，覆盖基础账本、同步、访问控制、同步领取标识、来源归档与页面清单。已应用的迁移不得重复执行，升级前先在私有路径保存数据库备份。
+使用 Node.js 24，执行 npm ci。首次初始化按 drizzle/meta/_journal.json 的顺序应用 drizzle/0000–0011 SQL，已执行迁移不能重复执行。使用 Wrangler --local、backend/wrangler.jsonc 和本机持久目录，不把 --remote 用于本地验证。
 
-```sh
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config backend/wrangler.jsonc --persist-to .wrangler/state --file drizzle/0000_confused_lady_deathstrike.sql
-```
+按 ACCESS.md 准备本地用途凭证，分别运行 npm run dev:backend 与 npm run dev:frontend。本地身份模拟及设置开关不能用于生产。公开配置不包含生产站点标识。
 
-其余迁移使用同一命令并替换为相应 SQL 文件。线上迁移须单独按部署环境核对，不能把本地数据库当作生产库。
-
-按 [访问控制](ACCESS.md) 准备本地访问与用途凭证。真实凭证只放在忽略的运行路径，通过隐藏输入使用。分别运行 `npm run dev:backend` 和 `npm run dev:frontend`。
-
-## 修改后检查
+## 验证
 
 ```sh
-npm run typecheck
-npm test
+npm run typecheck -- --incremental false
+node --import tsx --test --test-concurrency=2 tests/*.test.ts
 python3 -m unittest discover -s collector -p 'test_*.py'
 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 npm run build
-git diff --check
 ```
 
-依赖私有样本的历史测试必须有独立基准，缺失时明确跳过。金融核心变更还应在私有目录重放原始报表，使用独立 Python Decimal 比较净流、现金、结算、NAV、收益率、成本及指派归属。禁止用当前实现生成期望值、填零或调整残差来获得通过。
+采集器测试如需要官方 SDK，应使用按 collector/requirements.txt 准备的隔离环境。合成 Worker、D1、R2 测试不会调用真实券商或生产站点。iPhone 使用 bash ios/verify-project.sh 和 bash ios/test-core.sh；缺少完整 Xcode 时静态检查不能代替 iOS SDK 编译、签名或真机验证。
 
-`scripts/verify-source-archive.ts` 可在临时 Miniflare 中比较原文与归档路径，输入和输出必须保留在私有目录。历史样本、模拟协议、真实 API 联通与生产运行分别验收。
+金融核心变更必须在私有目录重放真实原始报表并比较独立 Python Decimal 基准。可使用 scripts/verify-source-archive.ts 在临时存储验证原文、归档及页面依赖等价。基准与结果不得提交，也不能以当前实现生成期望值、补零或调整残差来通过。
 
-## 任务与故障
+## 恢复边界
 
-- 同步取消或更新连接后，旧领取标识不得回写或安排重试。临时网络/存储异常使用有界重试。
-- queued/running 导入在全局租约缺失或到期时可由状态入口恢复；failed/quarantined 保留人工处理边界。不得跳过对账发布。
-- 来源归档损坏从哈希核验原件重建；原文不可恢复时保留旧快照并报告原因，不覆盖原始资料。
-- 页面返回 409 时重新读活动指针，有界重试；来源暂不可读时允许后续重试，金额不可用须说明原因。
-- 回滚只选择完整有效的历史快照并写审计。备份、恢复、对象清理及长期容量须单独演练。
+来源摘要冲突、缺失金融证据及未知事件保持隔离。任务依赖领取标识与版本恢复，不允许旧执行回写。回滚先核验根清单及全部依赖，再条件切换活动指针。临时存储故障和内容损坏分别报告。
 
-## 上传与发布
+K 线保持原生周期、已核验时标及来源许可。历史缺口不补造价格，缺失报价不能显示为实时。内容回收默认仅预演；物理删除、数据库恢复、长期容量及生产运维必须单独授权和验收。
 
-GitHub 只同步审查后的源码树，沿用远端干净历史，不推送原开发目录历史、标签或私有资料。公共证券参考目录须核对来源、固定字段与用途，不能把账户快照伪装成 JSON 源码。自动扫描会拦截未知数据文件和金融核心变更，需完成单独审查及私有财务验证。
-
-公开技术文档与本地个人运行记录分开维护。GitHub Actions 只执行测试和构建；GitHub 推送不等于 Sites 发布。生产部署需另行明确授权，保持 owner-private 与原有访问边界。
+GitHub Actions 只测试和构建；源码推送不部署 Sites。公开源码不授予私有网站访问权，Sites 保持 owner-private，seed 和机器调用继续受用途与平台边界保护。

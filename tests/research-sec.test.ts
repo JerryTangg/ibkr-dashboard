@@ -100,3 +100,18 @@ test('SEC filing columns and document identities must be consistent before produ
     await assert.rejects(secReports(stock,annual),error=>secIssue(error).includes('响应格式异常'));
   }
 });
+test('historical reports read only bounded SEC filing segments covering the selected period and still require an exact report end',async t=>{
+  const calls:string[]=[];
+  t.mock.method(globalThis,'fetch',async (url:string)=>{
+    calls.push(url);
+    if(url.endsWith('CIK0001737806.json'))return Response.json({...submissions(),filings:{recent:{...submissions().filings.recent,reportDate:['2026-11-19','2026-12-31']},files:[
+      {name:'CIK0001737806-submissions-001.json',filingFrom:'2025-01-01',filingTo:'2026-04-30'},
+      {name:'CIK0001737806-submissions-002.json',filingFrom:'2020-01-01',filingTo:'2024-12-31'},
+    ]}});
+    return Response.json(submissions().filings.recent);
+  });
+  const result=await secReports(stock,annual);
+  assert.equal(result.reports[0].title,'年度 20-F');
+  assert.equal(calls.length,2);assert.ok(calls[1].endsWith('submissions-001.json'));
+  assert.equal((await secReports(stock,{...annual,end:'2025-09-30'})).reports.length,0);
+});

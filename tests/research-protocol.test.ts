@@ -15,7 +15,7 @@ test('research and period materials require owner session and resolve exact list
   const get=(path:string,extra={})=>mf.dispatchFetch('https://synthetic.test/api/v1/'+path,{headers:{...headers,...extra}});
   try {
     const db=await mf.getD1Database('DB');
-    for(const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views']){
+    for(const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views','0008_snapshot_integrity']){
       const sql=(await readFile('drizzle/'+file+'.sql','utf8')).replaceAll('--> statement-breakpoint','');
       await db.batch(sql.split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
     }
@@ -31,7 +31,7 @@ test('research and period materials require owner session and resolve exact list
       checkedAt:new Date().toISOString(),stale:false,issues:[]};
     const docs:PeriodMaterials={end:'2025-06-30',reports:[{title:'合成公告',url:'https://example.test/q4',source:'Synthetic'}],
       meetings:[],checkedAt:value.checkedAt,stale:false,issues:[]};
-    for(const [key,data] of [['research:v4:NASDAQ:MSFT',value],['research-materials:v2:NASDAQ:MSFT:2025-06-30:quarterly',docs]] as const)
+    for(const [key,data] of [['research:v6:NASDAQ:MSFT',value],['research-materials:v3:NASDAQ:MSFT:2025-06-30:quarterly',docs]] as const)
       await db.prepare('INSERT INTO app_state(key,value) VALUES(?,?)').bind(key,JSON.stringify(data)).run();
     assert.deepEqual(await (await get('research/NASDAQ%3AMSFT')).json(),value);
     assert.deepEqual(await (await get('research/NASDAQ%3AMSFT/materials?period=2025-06-30%3Aquarterly')).json(),docs);

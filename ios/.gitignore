@@ -1,0 +1,11 @@
+# Personal signing and local Xcode state.
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.xcarchive
+*.ipa
+*.dSYM/
+
+# The only iOS image source allowed through the root generated-image rule.
+!/Fomo/Assets.xcassets/AppIcon.appiconset/AppIcon.png

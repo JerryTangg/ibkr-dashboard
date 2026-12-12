@@ -43,6 +43,48 @@
       "when": 1796816261911,
       "tag": "0005_ledger_views",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796998487755,
+      "tag": "0006_stock_kline",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796998813031,
+      "tag": "0007_stock_kline_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797057138224,
+      "tag": "0008_snapshot_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797057559832,
+      "tag": "0009_kline_restart",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797058248261,
+      "tag": "0010_kline_storage",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797061672242,
+      "tag": "0011_kline_staging",
+      "breakpoints": true
     }
   ]
 }

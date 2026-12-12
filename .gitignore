@@ -97,6 +97,7 @@ __pycache__/
 *.webp
 *.gif
 !frontend/public/brand/fomo.png
+!ios/Fomo/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 /snapshot*.json
 /golden*.json
 /quotes*.json

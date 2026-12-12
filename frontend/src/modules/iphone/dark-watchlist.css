@@ -1,0 +1,95 @@
+/* The watchlist mounts its quote detail inside the page. The trading-day
+   chooser below uses a Base UI portal attached to the document instead. */
+@media (prefers-color-scheme: dark) {
+  .iphone.page-watchlist:not(.page-stock-research) {
+    & :is(.wl-results,.wl-pop,.wl-quote-dialog) {
+      background:var(--ph-surface);color:var(--ph-ink);border-color:var(--ph-line);box-shadow:none;
+    }
+    & .wl-quote-dialog::backdrop {background:#0009;}
+    & :is(.wl-quote-dialog h2,.wl-bar h2,.wl-edit-heading h2,.wl-identity strong,.wl-result,.wl-quote-price strong) {color:var(--ph-ink);}
+    & :is(.wl-saved,.wl-count,.wl-quote-state,.wl-identity small,.wl-mobile-disclosure-sort,
+      .wl-disclosure-stale,.wl-disclosure-placeholder,.wl-disclosure-empty,.wl-add.is-saved,
+      .wl-num small:not(.wl-pct)) {color:var(--ph-muted);}
+    & :is(.wl-add:not(.is-saved),.wl-disclosure>a,.wl-disclosure>a>span,.wl-disclosure>a>small,
+      .wl-disclosure-stale .ui-button,.wl-disclosure-retry) {color:var(--ph-blue);}
+    & :is(.wl-table thead th,.wl-edit-tools) {background:var(--ph-surface);color:var(--ph-muted);}
+    & .wl-table tbody :is(th,td) {background:var(--ph-bg);border-color:var(--ph-line);color:var(--ph-ink);}
+    & .wl-clickable:hover > :is(th,td) {background:var(--ph-surface)!important;}
+    & :is(.wl-result.is-active,.wl-pop label:hover,.wl-pop>.ui-button:hover,.wl-empty>span) {background:var(--ph-selected);}
+    & .wl-empty>span {color:var(--ph-blue);}
+    & :is(.wl-up,.wl-feedback) {color:var(--ph-gain);}
+    & .wl-down {color:var(--ph-loss);}
+    & .wl-quote-attempt {background:var(--ph-bg);}
+    & .wl-quote-failure {color:var(--ph-warn);}
+  }
+
+  /* Quotes share the research URL with the statement and call tabs. Scope
+     dark styling to the quotes section rather than styling its siblings. */
+  .iphone.page-watchlist .kline-page {
+    --kline-ma-5:#c09bff;
+    --kline-ma-10:#f5bf65;
+    --kline-ma-20:#79c0fd;
+    color:var(--ph-ink);
+    /* The chart's internal table should not inherit bright data-row dividers. */
+    & .kline-canvas td {border:0;}
+    & :is(.research-identity h1,.kline-price strong,.kline-reading-title strong,
+      .kline-reading dd,.kline-reading b,.kline-source strong) {color:var(--ph-ink);}
+    & :is(.kline-top>span,.research-identity span,.research-tabs .ui-button,.kline-quote-label,
+      .kline-price>span,.kline-previous small,.kline-clock,.kline-clock small,.kline-settings>.ui-button,
+      .kline-indicators summary,.kline-reading-title small,.kline-reading dt,.kline-reading-date,
+      .kline-reading-values,.kline-volume-label,.kline-time-labels>span,.kline-history small,.kline-source,
+      .kline-attribution,.kline-empty,.kline-loading,.kline-measurement small,.kline-measurement-result>span) {color:var(--ph-muted);}
+    & :is(.research-back,.kline-history .ui-button,.kline-measurement-heading svg,
+      .kline-measurement-latest,.kline-inspect-actions .ui-button,.kline-measurement-step,
+      .kline-measurement-exit) {color:var(--ph-blue);}
+    & .research-tabs .ui-button[aria-pressed=true] {color:var(--ph-blue);border-color:var(--ph-blue);}
+    & :is(.kline-toolbar .kline-tool,.kline-more select,.kline-endpoint) {
+      color:var(--ph-ink);background:var(--ph-bg);border-color:var(--ph-line);
+    }
+    & :is(.kline-indicators>div,.kline-measurement,.kline-reading,.kline-info,.kline-status,
+      .kline-bar-state,.kline-gap-label) {
+      background:var(--ph-surface);color:var(--ph-ink);border-color:var(--ph-line);box-shadow:none;
+    }
+    & .kline-indicators input {accent-color:var(--ph-blue);}
+    & :is(.kline-inspect-actions,.kline-measurement-step,.kline-measurement-exit,.kline-inspect-actions .ui-button) {
+      border-color:var(--ph-line);background:var(--ph-bg);
+    }
+    & .kline-reading .kline-inspect-actions {background:var(--ph-surface);}
+    & :is(.kline-toolbar .kline-intervals .ui-button[aria-pressed=true],.kline-mode,.kline-inspect-actions .kline-latest,
+      .kline-tool[aria-pressed=true],.kline-tool[aria-expanded=true]) {
+      background:var(--ph-selected);color:var(--ph-blue);
+    }
+    & :is(.kline-tool[aria-pressed=true],.kline-tool[aria-expanded=true]) {border-color:var(--ph-blue);}
+    & :is(.kline-up,.kline-status.is-live,.kline-reading .kline-up) {color:var(--ph-gain);}
+    & :is(.kline-down,.kline-reading .kline-down) {color:var(--ph-loss);}
+    & .kline-notice {background:var(--ph-surface);border-color:var(--ph-warn);}
+    & :is(.kline-notice,.kline-notice>.ui-button,.kline-status.is-stale,.kline-bar-state.is-gap,
+      .kline-measurement-message,.kline-gap-label) {color:var(--ph-warn);}
+    & :is(.kline-ma-5,.kline-mobile-ma[data-period="5"]) {color:var(--kline-ma-5);}
+    & :is(.kline-ma-10,.kline-mobile-ma[data-period="10"]) {color:var(--kline-ma-10);}
+    & :is(.kline-ma-20,.kline-mobile-ma[data-period="20"]) {color:var(--kline-ma-20);}
+    & .kline-volume-label {background:var(--ph-bg);}
+    & .kline-session-dividers>span {border-color:#68718a;}
+    & .kline-time-labels>.kline-date-tick {color:var(--ph-ink);}
+    & .kline-gap-shade {background:var(--ph-surface);border-color:var(--ph-muted);}
+    & :is(.kline-selection-line,.kline-selection-price,.kline-measurement-marker) {border-color:var(--ph-blue);}
+    & :is(.kline-selection-line>span,.kline-selection-price>span,.kline-measurement-marker>span,
+      .kline-endpoint-letter,.kline-measurement-confirm) {
+      background:var(--ph-blue);color:var(--ph-bg);border-color:var(--ph-blue);
+    }
+    & :is(.kline-measurement-marker[data-candidate=true]>span,.kline-endpoint-letter.is-candidate) {
+      background:var(--ph-bg);color:var(--ph-blue);
+    }
+    & :focus-visible {outline-color:var(--ph-blue);}
+  }
+
+  body:has(.iphone.page-watchlist .kline-page) .kline-day-popup {
+    background:var(--ph-surface);color:var(--ph-ink);border-color:var(--ph-line);box-shadow:none;
+    & :is(h2,.kline-day-row) {color:var(--ph-ink);}
+    & :is(header p,footer p,.kline-day-row small) {color:var(--ph-muted);}
+    & .kline-day-row[aria-current=date] {background:var(--ph-selected);color:var(--ph-blue);}
+    & :is(footer,.kline-day-row+.kline-day-row) {border-color:var(--ph-line);}
+    & footer button {color:var(--ph-blue);}
+    & button:focus-visible {outline-color:var(--ph-blue);}
+  }
+}

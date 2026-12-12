@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {Popover} from '@base-ui/react/popover';
 import {DayPicker, type DateRange} from 'react-day-picker';
 import {zhCN} from 'react-day-picker/locale';
@@ -9,10 +9,15 @@ import {isoDate, compactDate, parseDate, dayString, presetRange, type Preset} fr
 import type {ReportRange} from '@backend/reports';
 import 'react-day-picker/style.css';
 
-export function ReportDateRange({value, onChange, latest, busy, onSubmit}: {value: ReportRange; onChange: (v: ReportRange) => void; latest: string; busy: boolean; onSubmit: () => void}) {
-  const [preset, setPreset] = useState<Preset>('last');
+export function ReportDateRange({value, onChange, latest, busy, onSubmit, initialPreset = 'last'}: {value: ReportRange; onChange: (v: ReportRange) => void; latest: string; busy: boolean; onSubmit: () => void; initialPreset?: Preset}) {
+  const [preset, setPreset] = useState<Preset>(initialPreset);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>();
+  useEffect(() => {
+    if (!latest || preset === 'custom') return;
+    const expected = presetRange(preset, latest);
+    if (value.from !== expected.from || value.to !== expected.to) setPreset('custom');
+  }, [value.from, value.to, latest, preset]);
   function edit(key: 'from' | 'to', v: string) {setPreset('custom'); onChange({...value, [key]: compactDate(v)});}
   return <div className="report-date-toolbar">
     <SegmentedControl label="报表时间预设" value={preset} onValueChange={p => {setPreset(p); if (p !== 'custom') onChange(presetRange(p, latest));}}

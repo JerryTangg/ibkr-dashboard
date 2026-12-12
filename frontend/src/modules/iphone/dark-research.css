@@ -1,0 +1,114 @@
+/* The quote screen uses the same research shell, but owns its own chart and toolbar. */
+@media (max-width:760px) {
+  .iphone.page-watchlist .research-page:not(.kline-page) {
+    & .research-back {margin-left:0;}
+    & :is(.research-back,.research-tabs .ui-button,.financial-statement-nav button,.indicator-groups button,
+      .indicator-history,.indicator-history button,.indicator-list button,.research-select select,.indicator-back,
+      .research-source-heading>.ui-button,.research-source-link,.research-return-financials,.research-copy-name>.ui-button) {
+      min-height:44px;
+    }
+    & :is(.research-excerpt,.research-call-extras,.research-methodology,.indicator-method) > summary {
+      padding-block:12px;min-height:44px;
+    }
+    & .indicator-method summary {align-items:center;}
+    & .indicator-history button {min-width:44px;}
+    & .indicator-plot .recharts-label {
+      paint-order:stroke fill;stroke:var(--ph-bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none;
+    }
+    & .indicator-plot .indicator-low-label {transform:translateY(25px);}
+    & .indicator-back {top:3px;}
+    & .research-question>div:first-child {min-width:0;overflow-wrap:anywhere;}
+    & .research-copy-name {flex-shrink:0;max-width:46%;}
+    & .research-copy-name input {width:100%;}
+    & .research-material-rows>a span {min-width:0;overflow-wrap:anywhere;}
+    & .research-tabs {gap:10px;}
+    & .research-tabs .ui-button {padding-inline:5px;}
+    & .financial-statement-nav button {padding-inline:5px;}
+    & .indicator-groups button {padding-inline:6px;}
+    & .indicator-list tbody td {font-variant-numeric:tabular-nums;}
+    & :is(.research-select,.financial-period-controls,.research-select select) {min-width:0;}
+    & :is(.research-source-link,.indicator-period,.statement-period) {overflow-wrap:anywhere;}
+  }
+}
+@media (max-width:364px) {
+  .iphone.page-watchlist .research-page:not(.kline-page) {
+    & :is(.financial-statement-nav button,.indicator-groups button,.research-tabs .ui-button) {
+      font-size:12px;padding-inline:4px;
+    }
+    & .indicator-list :is(button,td) {font-size:12px;padding-inline:3px;}
+    & .indicator-plot .recharts-label {font-size:10px;}
+    & .indicator-history button {font-size:10px;padding-inline:1px;}
+  }
+}
+
+@media (prefers-color-scheme:dark) {
+  .iphone.page-watchlist .research-page:not(.kline-page) {
+    --research-chart-axis:var(--ph-muted);
+    --research-chart-line:var(--ph-line);
+    --research-chart-ink:var(--ph-ink);
+    --research-chart-accent:var(--ph-blue);
+    --research-chart-surface:var(--ph-bg);
+    --research-chart-tip:var(--ph-surface);
+    --research-chart-bar:#586a9c;
+    color:var(--ph-ink);
+    background:var(--ph-bg);
+
+    & :is(h1,h2,h3,h4,.research-material-rows>a,.research-meeting-index .ui-button,
+      .research-table :is(td,th,.ui-button),.indicator-list :is(td,button),.indicator-reading strong,
+      .indicator-comparison strong,.indicator-cumulative strong,.indicator-method summary,.indicator-method dd,
+      .statement-baseline strong,.segment-row-evidence summary :is(span,strong),.composition-table :is(td,th)) {
+      color:var(--ph-ink);
+    }
+    & :is(.research-identity span,.research-tabs .ui-button,.research-mode .ui-button,.research-select,
+      .research-select>svg,.research-source-heading small,.research-methodology,.research-footnote,
+      .research-provenance>span,.research-note,.research-observation,.research-trend-name,.research-loading,
+      .research-empty>p,.research-empty-inline,.research-meeting-index .ui-button small,.research-call-heading p,
+      .research-material-rows :is(svg,small),.research-call-extras,.research-excerpt,.research-question small,
+      .research-copy-name label,.research-meeting-empty>p,.research-chart-title small,.research-table .ui-button small,
+      .financial-statement-nav button,.indicator-groups button,.indicator-history button,.indicator-missing,
+      .indicator-period,.indicator-reading>span,.indicator-reading small,.indicator-comparison,.indicator-cumulative small,
+      .indicator-extra-trend,.indicator-no-chart,.indicator-method,.indicator-method summary>span,.indicator-method>p,
+      .statement-period,.statement-note,.statement-evidence,.statement-baseline,.statement-history dt,
+      .statement-history dd small,.statement-checking,.statement-row-heading svg,.statement-chart-heading small,
+      .statement-chart-caption,.composition-heading p,.composition-total span,.composition-total small,
+      .composition-section-heading small,.composition-note,.composition-sources,.composition-empty>p,.composition-loading,
+      .segment-row-evidence,.segment-row-evidence :is(svg,p),.composition-reason,.composition-version,.composition-item>p) {
+      color:var(--ph-muted);
+    }
+    & :is(.research-back,.research-source-link,.research-source-heading>.ui-button,.research-call-heading>svg,
+      .research-material-rows>a>svg:last-child,.research-return-financials,.research-copy-name>.ui-button,
+      .indicator-back,.indicator-cumulative,.statement-detail-heading button,.statement-segment-entry,
+      .statement-desktop-entry,.composition-return) {color:var(--ph-blue);}
+    & :is(.research-period-sources,.research-mode,.research-meeting-index,.research-meeting-index .ui-button,
+      .research-call-heading,.research-material-rows>a,.research-copy-name>.ui-button,.statement-baseline,td,th) {
+      border-color:var(--ph-line);
+    }
+    & :is(.research-select select,.research-copy-name input) {
+      color:var(--ph-ink);background:var(--ph-surface);border-color:var(--ph-edge);
+    }
+    & :is(.research-issues,.composition-refresh,.statement-inline-row>td,.research-material-rows>a:hover,
+      .indicator-list tbody tr:hover,.indicator-cumulative) {background:var(--ph-surface);}
+    & :is(.research-issues,.composition-refresh) {color:var(--ph-muted);}
+    & :is(.research-error,.research-issues [role=alert]) {color:var(--ph-warn);}
+    & .research-tabs .ui-button[aria-pressed=true] {
+      color:var(--ph-blue);border-color:var(--ph-blue);
+    }
+    & .research-excerpt blockquote {color:var(--ph-ink);border-color:var(--ph-blue);}
+    & :is(.financial-statement-nav,.indicator-groups,.indicator-history,.research-meeting-index,.research-mode)
+      button[aria-pressed=true], & .research-table .selected, & .indicator-list tbody tr.is-chosen {
+      color:var(--ph-blue);background:var(--ph-selected);
+    }
+    & .is-mobile-detail .financial-statement-nav button[aria-pressed=true] {background:none;}
+    & :is(.indicator-list tr.is-chosen button,.research-table tr.active th .ui-button) {color:var(--ph-blue);box-shadow:none;}
+    & .research-table tbody tr.active>th {box-shadow:none;}
+    & :is(.indicator-list,.research-table,.composition-table) thead th {
+      color:var(--ph-muted);background:var(--ph-surface);
+    }
+    & :is(.indicator-up,.research-table .research-up,.revenue-composition .research-up) {color:var(--ph-gain);}
+    & :is(.indicator-down,.research-table .research-down,.revenue-composition .research-down) {color:var(--ph-loss);}
+    & .revenue-composition progress {background:var(--ph-line);accent-color:var(--ph-blue);}
+    & .revenue-composition progress::-webkit-progress-bar {background:var(--ph-line);}
+    & .revenue-composition progress::-webkit-progress-value {background:var(--ph-blue);}
+    & :is(button,a,select,summary):focus-visible {outline-color:var(--ph-blue);}
+  }
+}

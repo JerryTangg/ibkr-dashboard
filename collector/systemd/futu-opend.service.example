@@ -1,0 +1,27 @@
+[Unit]
+Description=Futu OpenD loopback quote gateway
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=900
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=fomo
+Group=fomo
+WorkingDirectory=/opt/fomo/opend
+# The owner prepares the protected vendor XML and completes device/login
+# challenges separately. No account or password belongs in this unit.
+ExecStart=/opt/fomo/opend/FutuOpenD -cfg_file=/etc/fomo/FutuOpenD.xml -login_by_remember=1 -no_monitor=1 -auto_hold_quote_right=0 -api_ip=127.0.0.1 -api_port=11111
+Restart=on-failure
+RestartSec=60
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=futu-opend
+
+[Install]
+WantedBy=multi-user.target

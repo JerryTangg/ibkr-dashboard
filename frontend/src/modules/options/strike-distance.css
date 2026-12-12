@@ -1,0 +1,25 @@
+.strike-distance-marker { display: block; margin-top: 3px; white-space: normal; }
+.strike-distance-trigger { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; max-width: 100%; padding: 2px 0; border: 0; background: transparent; color: #344bd1; font-size: 13px; line-height: 1.5; text-align: left; font-weight: 450; cursor: pointer; }
+.strike-distance-trigger svg { flex-shrink: 0; }
+.strike-distance-trigger:hover span, .strike-distance-trigger[data-popup-open] span { text-decoration: underline; text-underline-offset: 3px; }
+.strike-distance-trigger:focus-visible, .strike-distance-reload:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 2px; }
+.strike-distance-unavailable .strike-distance-trigger { color: #66758e; font-size: 12px; }
+.strike-distance-positioner { z-index: 45; outline: 0; }
+.strike-distance-popover { box-sizing: border-box; width: 360px; max-width: calc(100vw - 32px); max-height: min(480px, var(--available-height)); overflow-y: auto; padding: 16px 18px 10px; border: 1px solid #dfe4ee; border-radius: 8px; background: white; color: var(--ink); box-shadow: 0 5px 17px #17233c14, 0 1px 3px #17233c08; outline: 0; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; cursor: default; }
+.strike-distance-popover h2 { font-size: 16px; line-height: 1.4; margin: 0 0 10px; font-weight: 600; }
+.strike-distance-prices { margin: 0; font-size: 13px; }
+.strike-distance-prices > div { display: flex; align-items: baseline; justify-content: space-between; gap: 15px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.strike-distance-prices dt { flex-shrink: 0; }
+.strike-distance-prices dd { margin: 0; text-align: right; }
+.strike-distance-condition { font-size: 14px; line-height: 1.6; font-weight: 600; margin: 12px 0; }
+.strike-distance-source { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3px 10px; color: #65748c; font-size: 11px; line-height: 1.6; }
+.strike-distance-method { margin: 4px 0 0; color: #65748c; font-size: 10px; line-height: 1.6; }
+.strike-distance-reason { margin: 8px 0; color: #65748c; font-size: 12px; line-height: 1.7; }
+.strike-distance-reload { display: block; margin: 4px 0 0 auto; border: 0; background: transparent; color: #344bd1; font-size: 11px; padding: 5px 0 5px 8px; min-height: 32px; cursor: pointer; }
+.strike-distance-reload:disabled { color: #768298; cursor: default; }
+@media (max-width:760px) {
+  .strike-distance-trigger { min-height: 40px; font-size: 13px; padding: 6px 0; }
+  .strike-distance-inline { position: static !important; transform: none !important; width: 100% !important; max-width: none !important; margin-top: 6px; }
+  .strike-distance-inline .strike-distance-popover { width: 100%; max-width: none; max-height: none; overflow: visible; padding: 14px 14px 6px; }
+  .strike-distance-reload { min-height: 36px; }
+}

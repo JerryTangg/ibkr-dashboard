@@ -1,0 +1,35 @@
+[Unit]
+Description=Owner-private FOMO watchlist and stock K-line collector
+After=network-online.target futu-opend.service
+Wants=network-online.target futu-opend.service
+StartLimitIntervalSec=600
+StartLimitBurst=8
+
+[Service]
+Type=simple
+User=fomo
+Group=fomo
+WorkingDirectory=/opt/fomo/ibkr-dashboard
+StateDirectory=fomo-quotes
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/fomo-quotes
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=FOMO_COLLECTOR_RUNTIME=/var/lib/fomo-quotes/runtime
+# systemd opens this root-only file before changing to the service user.
+StandardInput=file:/etc/fomo/collector.json
+ExecStart=/opt/fomo/venv/bin/python -u /opt/fomo/ibkr-dashboard/collector/market_collector.py --watchlist-only
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=fomo-quotes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,12 +1,18 @@
 import {env, waitUntil} from 'cloudflare:workers';
-import {bindings, currentHeader, prepareImportJob, runJob, writeAudit, kickImports} from './store';
+import {bindings} from './storage/bindings';
+import {currentHeader} from './storage/snapshots';
+import {prepareImportJob, runJob, kickImports} from './store';
+import {writeAudit} from './storage/audit';
 import {encryptCredential, decryptCredential, fetchFlex, FlexError} from './flex-client';
-import {AccountingError, sha256} from './accounting';
+import {AccountingError} from './accounting';
+import {sha256} from './storage/hash';
 import {reportThroughDate} from './report-date';
 import {reserveFlexRequest} from './flex-pacing';
 
 type Connection = {enabled:boolean; epoch:string; queryId:string; tokenMask:string; encrypted:{iv:number[];ciphertext:number[]}; updatedAt:string; expiresAt:string|null};
 type SyncJob = {id:string; status:string; reference:string|null; epoch:string; attempts:number; next_attempt_at:number; lease_until:number; lease_token:string; from_date:string; to_date:string};
+export const REPORT_RECHECK_MS = 5 * 60 * 1000;
+export const REPORT_WAIT_ERRORS = new Set(['IBKR_1003', 'IBKR_1019']);
 const connectionEnabled = "EXISTS (SELECT 1 FROM app_state c WHERE c.key='flex_connection' AND json_extract(c.value,'$.enabled')=1 AND json_extract(c.value,'$.epoch')=sync_jobs.epoch)";
 async function connection():Promise<Connection|null> {
   const row=await bindings().db.prepare("SELECT value FROM app_state WHERE key='flex_connection'").first<{value:string}>();
@@ -24,6 +30,7 @@ export async function saveConnection(input:{token:string;queryId:string;expiresA
   const c:Connection={enabled:true,epoch:crypto.randomUUID(),queryId:input.queryId,tokenMask:`••••${input.token.slice(-4)}`,encrypted,updatedAt:new Date().toISOString(),expiresAt:input.expiresAt||null};
   const {db}=bindings();
   await db.batch([
+    db.prepare("INSERT INTO app_state(key,value) VALUES('reports:source-scope',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify({queryId:c.queryId})),
     db.prepare("INSERT INTO app_state(key,value) VALUES('flex_connection',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(JSON.stringify(c)),
     db.prepare(cancelActive).bind('凭证已更新'),
   ]);
@@ -32,7 +39,10 @@ export async function saveConnection(input:{token:string;queryId:string;expiresA
 }
 export async function disconnect(actor:string) {
   const {db}=bindings();
-  await db.batch([db.prepare("DELETE FROM app_state WHERE key='flex_connection'"), db.prepare(cancelActive).bind('连接已停用')]);
+  await db.batch([
+    db.prepare("INSERT INTO app_state(key,value) SELECT 'reports:source-scope',json_object('queryId',json_extract(value,'$.queryId')) FROM app_state WHERE key='flex_connection' ON CONFLICT(key) DO UPDATE SET value=excluded.value"),
+    db.prepare("DELETE FROM app_state WHERE key='flex_connection'"), db.prepare(cancelActive).bind('连接已停用'),
+  ]);
   await writeAudit('connection_revoked',actor,'flex');
 }
 async function cancelRevoked() {
@@ -113,7 +123,8 @@ export async function driveSync(id:string) {
   } catch(error) {
     const err=error instanceof AccountingError?error:new FlexError('SYNC_FAILED','同步暂时失败，可稍后重试',true);
     const retry=err instanceof FlexError && err.retryable && (err.code==='FLEX_PACING'||job.attempts<9);
-    const next=Date.now()+Math.min(60000,(job.attempts+1)*10000)+Math.floor(Math.random()*1500);
+    const interval=REPORT_WAIT_ERRORS.has(err.code)?REPORT_RECHECK_MS:Math.min(60000,(job.attempts+1)*10000);
+    const next=Date.now()+interval+Math.floor(Math.random()*1500);
     await db.prepare(`UPDATE sync_jobs SET status=?,stage=?,error_code=?,error_message=?,attempts=attempts+?,next_attempt_at=?,lease_until=0,lease_token=NULL,active_slot=?,updated_at=? WHERE ${held}`)
       .bind(retry?'waiting':'needs_attention',retry?'等待 IBKR 报表 / 网络重试':'同步需要处理',err.code,err.message,err.code==='FLEX_PACING'?0:1,next,retry?'active':null,new Date().toISOString(),id,claim).run();
   }

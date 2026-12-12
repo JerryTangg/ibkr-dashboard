@@ -1,0 +1,1 @@
+ALTER TABLE `stock_kline_tasks` ADD `staged_context` text;

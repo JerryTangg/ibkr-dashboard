@@ -1,7 +1,8 @@
-import {bindings, currentHeader} from './store';
+import {bindings} from './storage/bindings';
+import {currentHeader} from './storage/snapshots';
 import {positionsView} from './ledger-views';
 import {manifest,validateBatch,valueMarket,type QuoteBatch,type MarketSnapshot} from './market';
-import {AccountingError,type Snapshot} from './accounting';
+import {AccountingError, type Snapshot} from './accounting';
 import {positionAverageCosts} from './position-average-cost';
 let cached:{id:string;data:MarketSnapshot}|null=null;
 async function currentPositions(){

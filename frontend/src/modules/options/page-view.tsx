@@ -8,6 +8,11 @@ import {dec, money, signed, date, quantity, color, Empty} from '../shared/ui';
 import {holdingQuote} from '../positions/quote-presentation';
 import type {MarketState} from '../shared/market-panel';
 import {OptionsMetrics} from './summary';
+import {contractNumber, optionName} from './contract-label';
+import {EarningsMarker} from './earnings';
+import {useOptionEarnings} from './use-earnings';
+import {StrikeDistanceMarker} from './strike-distance';
+import {useStrikeDistance} from './use-strike-distance';
 import './options.css';
 
 const price = (value: string | ReturnType<typeof dec> | null) => value === null ? '—' : dec(value).toNumber().toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4});
@@ -20,13 +25,16 @@ export function Options({data, market, onDetail}: {data: OptionsData; market: Ma
   const open = data.options.filter(o => !dec(o.endingQuantity).isZero()), ended = status === '已结束';
   const filtered = data.options.filter(o => (ended ? dec(o.endingQuantity).isZero() : !dec(o.endingQuantity).isZero())
     && (kind === '全部' || o.putCall === (kind === 'Put' ? 'P' : 'C')))
-    .sort((a, b) => (ascending ? 1 : -1) * a.expiry.localeCompare(b.expiry) || a.conid.localeCompare(b.conid));
+    .sort((a, b) => (ascending ? 1 : -1) * (a.expiry || '').localeCompare(b.expiry || '') || a.conid.localeCompare(b.conid));
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
   const shown = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const earnings = useOptionEarnings(data.snapshotId, ended ? [] : shown.map(o => o.conid));
+  const distance = useStrikeDistance(data.snapshotId, ended ? [] : shown.map(o => o.conid));
+  const distanceScope = [data.snapshotId, status, kind, ascending, currentPage].join(':');
   const endedLabel = (o: Row) => dec(o.transferredToStock || '0').gt(0) ? '已指派'
     : data.events.some(e => e.conid === o.conid && e.transactionType === 'Expiration') ? '已到期' : '已平仓';
   return <div className="options-view">
-    <OptionsMetrics summary={data.optionsSummary}/>
+    <OptionsMetrics key={data.snapshotId} summary={data.optionsSummary} holdings={holdings} onDetail={onDetail}/>
     <section className="options-contracts" aria-label="期权合约">
       <div className="options-tabs"><SegmentedControl label="期权状态" value={status} onValueChange={next => {setStatus(next); setPage(1);}} options={[
         {value: '持有中', label: '持有中', count: open.length}, {value: '已结束', label: '已结束', count: data.options.length - open.length},
@@ -43,9 +51,11 @@ export function Options({data, market, onDetail}: {data: OptionsData; market: Ma
           <tbody>{shown.map(o => {
             const p = holdings.get(o.conid), quote = p ? holdingQuote(p, data.snapshotId, latest.date, market) : null;
             const average = data.averageCosts?.byConid[o.conid];
-            return <tr key={o.conid} tabIndex={0} aria-label={`查看 ${o.underlyingSymbol} ${o.strike} ${o.putCall === 'P' ? 'PUT' : 'CALL'} 明细`}
-              onClick={() => onDetail(o)} onKeyDown={event => {if (event.key === 'Enter' || event.key === ' ') {event.preventDefault(); onDetail(o);}}}>
-              <td className="option-contract"><strong>{o.underlyingSymbol} {money(o.strike).replace(/\.00$/, '')} {o.putCall === 'P' ? 'PUT' : 'CALL'}</strong><small>{o.currency} ×{quantity(o.multiplier)}</small></td>
+            return <tr key={o.conid} tabIndex={0} aria-label={`查看 ${optionName(o)} ${date(o.expiry)} ${o.currency} 明细`}
+              onClick={() => onDetail(o)} onKeyDown={event => {if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {event.preventDefault(); onDetail(o);}}}>
+              <td className="option-contract"><strong>{optionName(o)}</strong><small>{o.currency} ×{contractNumber(o.multiplier)}</small>
+                {!ended && <StrikeDistanceMarker key={distanceScope + ':' + o.conid} item={distance.items[o.conid]} error={distance.error} loading={distance.loading}
+                  contractLabel={`${optionName(o)} ${date(o.expiry)} ${o.currency}`} reload={distance.reload}/>}</td>
               {ended ? <>
                 <td><span className="option-cell-label">权利金净收款</span>{money(o.netPremiumCash)}</td>
                 <td className={color(o.realized)}><span className="option-cell-label">累计已实现</span>{signed(o.realized)}</td>
@@ -55,7 +65,7 @@ export function Options({data, market, onDetail}: {data: OptionsData; market: Ma
                 <td title={average?.issue || '按当前持仓的成交加权平均成本'}><span className="option-cell-label">成本价</span>{price(average?.unitPrice ?? null)}</td>
                 <td><span className="option-cell-label">数量（张）</span>{quantity(o.endingQuantity)}</td>
               </>}
-              <td><span className="option-cell-label">到期日</span>{date(o.expiry)}</td>
+              <td><span className="option-cell-label">到期日</span>{date(o.expiry) || '—'}{!ended && <EarningsMarker item={earnings.items[o.conid]} error={earnings.errors[o.conid]}/>}</td>
               <td className={ended || average?.unrealized == null ? '' : color(average.unrealized)}><span className="option-cell-label">{ended ? '转入股票权利金' : '持仓盈亏'}</span>{ended ? money(o.transferredToStock || '0') : average?.unrealized == null ? '—' : signed(average.unrealized)}</td>
               <td className="option-chevron"><ChevronRight size={16} aria-hidden="true"/></td>
             </tr>;

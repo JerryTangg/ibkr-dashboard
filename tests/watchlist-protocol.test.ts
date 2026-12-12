@@ -10,14 +10,14 @@ test('private watchlist works without a ledger, survives restarts, preserves con
   const built=await build({entryPoints:['backend/src/index.ts'],bundle:true,write:false,format:'esm',platform:'node',external:['cloudflare:workers','node:*']});
   const sha=(s:string)=>createHash('sha256').update(s).digest('hex'),owner='synthetic-owner',token='e'.repeat(64),machine='a'.repeat(64);
   const options={modules:true as const,script:built.outputFiles[0].text,compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],
-    d1Databases:{DB:'watchlist-test'},r2Buckets:['BUCKET'],bindings:{MARKET_SERVICE_TOKEN_HASH:sha(machine)}};
+    d1Databases:{DB:'watchlist-test'},r2Buckets:['BUCKET'],bindings:{MARKET_SERVICE_TOKEN_HASH:sha(machine),FOMO_FUTU_CN_USAGE:'1'}};
   const mf=new Miniflare(options), origin='https://synthetic.test';
   const headers={'oai-authenticated-user-id':owner,cookie:'__Host-fomo_access='+token,origin,'X-Fomo-Request':'1','X-Fomo-CSRF':sha('csrf:'+token),'Content-Type':'application/json'};
   const call=(path:string,method='GET',body?:unknown,h:Record<string,string>=headers)=>mf.dispatchFetch(origin+'/api/v1/'+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)});
   const view=async()=>(await (await call('watchlist')).json()) as WatchList;
   try {
     const db=await mf.getD1Database('DB');
-    for(const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views']) {
+    for(const file of ['0000_confused_lady_deathstrike','0001_bright_nicolaos','0002_access','0003_sync_lease','0004_source_archive','0005_ledger_views','0008_snapshot_integrity']) {
       const sql=(await readFile('drizzle/'+file+'.sql','utf8')).replaceAll('--> statement-breakpoint','');
       await db.batch(sql.split(';').map(s=>s.trim()).filter(Boolean).map(s=>db.prepare(s)));
     }
@@ -38,7 +38,7 @@ test('private watchlist works without a ledger, survives restarts, preserves con
     assert.equal((await add(ids[0])).status,200);assert.equal((await add('HK:999999')).status,404);
     await mf.setOptions(options);
     const first=await view();assert.equal(first.revision,5);assert.deepEqual(first.items.map(i=>i.id).sort(),[...ids].sort());
-    assert.ok(first.items.every(i=>i.quote.status==='pending' && i.quote.last===null));
+    assert.ok(first.items.every(i=>i.quote.status===(i.venue==='BJ'?'unavailable':'pending') && i.quote.last===null));
     assert.equal((await call('watchlist','PATCH',{revision:0,ids:[]})).status,409);
     assert.equal((await call('watchlist','PATCH',{revision:5,ids:[ids[0],ids[0]]})).status,400);
     const edit=await call('watchlist','PATCH',{revision:5,ids:ids.slice().reverse()});assert.equal(edit.status,200);

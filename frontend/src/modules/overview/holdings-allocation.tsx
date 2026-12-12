@@ -6,7 +6,8 @@ import type {AllocationSummary} from '@backend/overview-allocation';
 import {date, money} from '../shared/ui';
 import './holdings-allocation.css';
 
-const palette = ['#4c62e5', '#919df3', '#465773', '#b3c3e4', '#7388c4', '#9aabc7', '#c2cce0'];
+const palette = ['#4c62e5', '#919df3', '#465773', '#b3c3e4', '#7388c4', '#9aabc7', '#c2cce0']
+  .map((color, index) => `var(--analysis-holding-${index + 1}, ${color})`);
 export function HoldingsAllocation({allocation}: {allocation?: AllocationSummary}) {
   const heading = useId();
   const infoTrigger = useId();

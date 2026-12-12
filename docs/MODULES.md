@@ -1,27 +1,19 @@
-# 模块
+# 模块索引
 
-本文件为公开源码索引。个人操作记录、部署状态、账户数据和私有验收证据保留在本地。
+公开源码索引不包含个人运行记录、账户结果或部署身份。
 
 | 模块 | 主要入口 | 职责 |
-|---|---|---|
-| 核算与外部资金流 | `backend/src/accounting.ts`、`external-flow.ts` | 逐日 FIFO、现金/持仓/NAV 对账及外部净流独立核验 |
-| 导入与发布 | `backend/src/store.ts`、`source-archive.ts` | 任务租约、来源归档、断点恢复、原子活动指针 |
-| 页面读取 | `backend/src/ledger-views.ts`、`ledger-view-types.ts` | 不可变页面清单、旧快照补建及按快照读取 |
-| Flex 同步 | `backend/src/sync.ts`、`daily-sync.ts`、`flex-pacing.ts` | 取消/接管、连接版本、共享限速及重试 |
-| 区间报表 | `backend/src/reports.ts`、`reports-store.ts` | 独立归档与阅读，不发布活动账本 |
-| 访问控制 | `backend/src/access.ts`、`service-access.ts` | 独立密码会话、CSRF、用途受限机器身份 |
-| 行情与基准 | `backend/src/market-store.ts`、`benchmark-store.ts`、`collector/` | 独立报价、时效、基准历史及采集协议 |
-| 自选与投研 | `backend/src/watchlist/`、`research/` | 私有名单，公开证券目录、公司财报与材料适配 |
-| 前端 | `frontend/src/modules/` | 按业务拆分，页面缓存、详情按需读取、会话失效清理 |
+| --- | --- | --- |
+| 日报与账本 | backend/src/daily-validation.ts、accounting.ts、external-flow.ts | 校验、FIFO、应计、现金与持仓对账；未知事件隔离 |
+| 来源与发布 | backend/src/source-archive.ts、account-service.ts、sync.ts、rollback.ts | 原文归档、任务租约、原子活动指针及完整清单回滚 |
+| 存储 | backend/src/storage/、ledger-views.ts | 共享内容、不可变页面、受控回收与按页读取 |
+| 区间报表 | backend/src/reports*.ts、report-boundary.ts | 按真实期初计算、持久任务恢复、阅读与快照匹配 |
+| 行情与采集控制 | backend/src/stock-kline/、stock-quote/、collector-control/、collector/ | 原生周期、历史分页、许可与时效、单机租约及接管 |
+| 期权 | backend/src/options*.ts、option-earnings/、option-strike-distance/ | 实际乘数、现金预留、公开公告及行权距离 |
+| 自选与研究 | backend/src/watchlist/、research/ | 私有自选与公共上市目录、公开财报和披露材料 |
+| 网页 | frontend/src/modules/ | 仅消费 /api/v1、按需加载、会话隔离与响应取消 |
+| iPhone | ios/、frontend/src/modules/iphone/ | SwiftUI / WebKit 容器、设备验证与合成预览 |
 
-## 账本版本与兼容
+核算版本 fifo-1.1.0，解析 daily-2，报表阅读 v6，页面清单 v3。数据库迁移按 drizzle 元数据顺序至 0011。新增版本不自动迁移生产。
 
-核算为 `fifo-1.0.2`，来源归档为 v1，页面清单为 v2，区间报表阅读为 v4。迁移按 0000–0005 顺序执行。保留完整数据、导出和原始来源下载协议。
-
-同步提交在 D1 batch 起点验证租约，后续语句沿用同一领取标识关联来源和导入。无有效全局导入租约时，状态/连接/每日驱动可以恢复 queued/running 导入。
-
-旧快照基础页面可从完整账本补建，来源上下文读取失败允许重试。条件登记避免并发基础视图覆盖完整上下文。前端缓存上限为 32 项，同快照后台刷新保留详情。
-
-## 验证边界
-
-合成领域/协议测试覆盖对账反例、同步取消与接管、原子发布、归档追加与恢复、旧快照、分页、会话和访问隔离。真实样本须在私有环境与独立 Python 基准比较。全历史计算和对象留存仍随历史增长，不代表已完成长期容量、灾备或全部金融事件验收。
+公开测试使用合成资料；依赖本机历史样本和独立基准的测试明确跳过。真实账户、券商联通、iOS SDK/真机与生产运行分别验收。

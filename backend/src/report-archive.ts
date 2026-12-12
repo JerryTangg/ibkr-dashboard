@@ -1,6 +1,7 @@
 import {waitUntil} from 'cloudflare:workers';
-import {AccountingError, sha256} from './accounting';
-import {bindings} from './store';
+import {AccountingError} from './accounting';
+import {sha256} from './storage/hash';
+import {bindings} from './storage/bindings';
 import {REPORT_VIEW_VERSION, readReportXml, reportMetadata, type ReadableReport, type ReportMetadata, type ReportRange} from './reports';
 
 export async function archiveReportSource(text: string, range: ReportRange) {
@@ -29,6 +30,10 @@ const fullKey = (id: string) => `reports/v${REPORT_VIEW_VERSION}/${id}.json`;
 const overviewKey = (id: string) => `reports/v${REPORT_VIEW_VERSION}/${id}.overview.json`;
 const jsonOptions = {httpMetadata: {contentType: 'application/json'}};
 let cached: {id: string; report: ReadableReport} | undefined;
+function currentView(report:ReportMetadata,hash:string|null,range:ReportRange) {
+  return report?.version===REPORT_VIEW_VERSION&&report.hash===hash&&report.requested?.from===range.from&&report.requested.to===range.to&&
+    typeof report.overview?.openingDate==='string'&&report.overview.openingBasis==='previous-calendar-day';
+}
 
 export async function archiveReportView(id: string, report: ReadableReport) {
   const {bucket} = bindings();
@@ -38,30 +43,33 @@ export async function archiveReportView(id: string, report: ReadableReport) {
   ]);
 }
 
-export async function readArchivedReport(id: string, hash: string | null, range: ReportRange) {
-  if (cached?.id === id) return cached.report;
+export async function readArchivedReport(id: string, hash: string | null, range: ReportRange, readOnly = false) {
+  if (cached?.id === id&&currentView(cached.report,hash,range)) return cached.report;
   const {bucket} = bindings();
   const object = await bucket.get(fullKey(id));
   let report: ReadableReport;
-  if (object) report = await object.json<ReadableReport>();
+  const existing=object?await object.json<ReadableReport>():null;
+  if(existing&&currentView(existing,hash,range))report=existing;
   else {
     // Rebuild older reading versions from their immutable source on first access.
     if (!hash) throw new AccountingError('REPORT_SOURCE_MISSING', '缺少原始报表摘要');
     report = await readReportXml(await readReportSource(hash), {from: range.from, to: range.to});
-    await bucket.put(fullKey(id), JSON.stringify(report), jsonOptions);
+    if (!readOnly) await bucket.put(fullKey(id), JSON.stringify(report), jsonOptions);
   }
-  cached = {id, report};
+  // In-memory reconstruction during a chart lookup must not suppress the
+  // normal archive upgrade on the next explicit independent read.
+  if (!readOnly) cached = {id, report};
   return report;
 }
 
-export async function readArchivedOverview(id: string, hash: string | null, range: ReportRange) {
-  if (cached?.id === id) return reportMetadata(cached.report);
+export async function readArchivedOverview(id: string, hash: string | null, range: ReportRange, readOnly = false) {
+  if (cached?.id === id&&currentView(cached.report,hash,range)) return reportMetadata(cached.report);
   const {bucket} = bindings(), compact = await bucket.get(overviewKey(id));
-  if (compact) return compact.json<ReportMetadata>();
+  if (compact) {const metadata=await compact.json<ReportMetadata>();if(currentView(metadata,hash,range))return metadata;}
   // Legacy reports have just the immutable full JSON. Populate the small
   // overview on first use so subsequent cold opens also skip the rows.
-  const metadata = reportMetadata(await readArchivedReport(id, hash, range));
-  waitUntil(bucket.put(overviewKey(id), JSON.stringify(metadata), jsonOptions));
+  const metadata = reportMetadata(await readArchivedReport(id, hash, range, readOnly));
+  if (!readOnly) waitUntil(bucket.put(overviewKey(id), JSON.stringify(metadata), jsonOptions));
   return metadata;
 }
 

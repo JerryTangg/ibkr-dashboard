@@ -14,5 +14,9 @@ declare namespace Cloudflare {
     DAILY_SYNC_ORIGIN?: string;
     MARKET_SERVICE_TOKEN_HASH?: string;
     SEED_SERVICE_TOKEN_HASH?: string;
+    COLLECTOR_HOST_CREDENTIALS?: string;
+    FOMO_STOCK_QUOTE_MCP?: string;
+    FOMO_FUTU_CN_USAGE?: string;
+    FOMO_TENCENT_EXPERIMENT?: string;
   }
 }

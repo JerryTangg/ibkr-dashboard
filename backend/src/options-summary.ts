@@ -1,13 +1,21 @@
 import Decimal from 'decimal.js';
-import type {Day, Row, Snapshot} from './accounting';
+import type {Day, Position, Row, Snapshot} from './accounting';
 import type {PositionAverageCosts} from './position-average-cost';
+import {calendarDay} from './performance-dates';
+import {compareOptionCurrencyCash, type OptionCurrencyComparison} from './options-currency-cash';
+export type {OptionCurrencyComparison, OptionCurrencyCashRow} from './options-currency-cash';
 
 export type CurrencyAmount = {currency: string; amount: string};
 export type OptionEarnings = {amount: string | null; currencies: CurrencyAmount[]; issue: string | null};
+export type PutReserveRow = {
+  conid: string; expiry: string; nativeAmount: string | null; usdAmount: string | null; issue: string | null;
+};
 export type OptionsSummary = {
   asOf: string; currency: 'USD';
   cash: {amount: string | null; settled: string | null; pendingDebits: string | null; accruedDebits: string | null;
-    equivalents: {symbol: string; amount: string}[]; putReserve: string | null; remaining: string | null; issue: string | null};
+    equivalents: {symbol: string; amount: string}[]; putReserve: string | null; reserveRows: PutReserveRow[] | null;
+    currencyComparison: OptionCurrencyComparison | null;
+    remaining: string | null; issue: string | null};
   unrealized: OptionEarnings; realized: OptionEarnings;
 };
 
@@ -26,6 +34,54 @@ const issue = (error: unknown) => error instanceof Error ? error.message : '汇�
 const add = (map: Map<string, Decimal>, currency: string, amount: Decimal) => map.set(currency, (map.get(currency) ?? zero()).plus(amount));
 const currencyRows = (map: Map<string, Decimal>) => [...map].sort(([a], [b]) => a.localeCompare(b)).map(([currency, amount]) => ({currency, amount: amount.toFixed()}));
 
+function nativePutReserve(p: Position, q: Decimal, instruments: Row[]) {
+  if (p.putCall !== 'P') throw Error('期权方向待核对');
+  if (!q.isInteger()) throw Error('卖出张数不是整数');
+  if (!p.underlyingConid || !p.underlyingSymbol) throw Error('缺少标的证券资料');
+  const multiplier = number(p.multiplier, '合约乘数'), strike = number(p.strike, '行权价');
+  if (!multiplier.isInteger() || multiplier.lte(0)) throw Error('合约乘数无效');
+  if (strike.lte(0)) throw Error('行权价无效');
+  if (!['USD', 'HKD'].includes(p.currency)) throw Error('合约币种尚未核验');
+  const nonstandard = (r: Row) => (r.subCategory && r.subCategory !== 'P') || /adjust|non.?standard/i.test(r.description || '');
+  if (nonstandard(p) || (p.currency === 'USD' && !(p.symbol?.startsWith(p.underlyingSymbol) && /^\s+\d{6}P\d{8}$/.test(p.symbol.slice(p.underlyingSymbol.length))))) {
+    throw Error('非标准合约或合约代码待核对');
+  }
+  if (!instruments.length) throw Error('缺少合约交割资料');
+  for (const row of instruments) {
+    if (row.underlyingCategory !== 'STK' || row.settlementPolicyMethod !== 'Delivery') throw Error('股票实物交割方式未确认');
+    if (nonstandard(row)) throw Error('交割资料标记为非标准合约');
+    if (['assetCategory', 'symbol', 'currency', 'underlyingConid', 'underlyingSymbol', 'expiry', 'putCall'].some(key => row[key] !== p[key])
+      || !number(row.multiplier, '资料中的乘数').eq(multiplier) || !number(row.strike, '资料中的行权价').eq(strike)) {
+      throw Error('合约交割资料与持仓不一致');
+    }
+  }
+  return q.abs().times(multiplier).times(strike);
+}
+
+function putReserveRows(positions: Position[], rates: Day['rates'], instruments: Row[]) {
+  const byConid = new Map<string, Row[]>();
+  for (const row of instruments) {
+    const group = byConid.get(row.conid);
+    if (group) group.push(row);
+    else byConid.set(row.conid, [row]);
+  }
+  const rows: PutReserveRow[] = [];
+  for (const p of positions) {
+    if (p.putCall === 'C') continue;
+    const row: PutReserveRow = {conid: p.conid, expiry: p.expiry || '', nativeAmount: null, usdAmount: null, issue: null};
+    try {
+      const q = number(p.quantity, '期权数量');
+      if (q.gte(0)) continue;
+      try {calendarDay(row.expiry);} catch {row.expiry = ''; throw Error('到期日缺失或无效');}
+      const native = nativePutReserve(p, q, byConid.get(p.conid) ?? []);
+      row.nativeAmount = native.toFixed();
+      row.usdAmount = native.times(rate({rates}, p.currency)).toFixed();
+    } catch (error) {row.issue = issue(error);}
+    rows.push(row);
+  }
+  return rows.sort((a, b) => (a.expiry || '\uffff').localeCompare(b.expiry || '\uffff') || a.conid.localeCompare(b.conid));
+}
+
 // Derived planning view only: never changes the source snapshot, NAV or FIFO.
 // Asset preferences are private runtime configuration, not portfolio data in source.
 export type OptionsLedger = {status: Snapshot['status']; days: (Pick<Day,'date'|'rates'> & Partial<Pick<Day,'positions'|'cash'|'interestAccrual'>>)[]; trades:Row[]; cashEvents:Row[]};
@@ -33,10 +89,10 @@ export function summarizeOptions(snapshot: OptionsLedger, cashEquivalentSymbols:
   const last = snapshot.days.at(-1);
   const result: OptionsSummary = {
     asOf: last?.date ?? '', currency: 'USD',
-    cash: {amount: null, settled: null, pendingDebits: null, accruedDebits: null, equivalents: [], putReserve: null, remaining: null, issue: null},
+    cash: {amount: null, settled: null, pendingDebits: null, accruedDebits: null, equivalents: [], putReserve: null, reserveRows: null, currencyComparison: null, remaining: null, issue: null},
     unrealized: {amount: null, currencies: [], issue: null}, realized: {amount: null, currencies: [], issue: null},
   };
-  if (!last?.positions || !last.cash || last.interestAccrual===undefined || snapshot.status !== 'passed') {
+  if (!last?.positions || snapshot.status !== 'passed') {
     result.cash.issue = result.unrealized.issue = result.realized.issue = '缺少已核验的账户快照';
     return result;
   }
@@ -66,7 +122,14 @@ export function summarizeOptions(snapshot: OptionsLedger, cashEquivalentSymbols:
     // Transferred assignment premiums are already excluded by the FIFO ledger.
     result.realized = {amount: base.toFixed(), currencies: currencyRows(native), issue: null};
   } catch (error) {result.realized.issue = issue(error);}
+  const reserves = putReserveRows(liveOptions, last.rates, optionInstruments);
+  result.cash.reserveRows = reserves;
+  result.cash.currencyComparison = compareOptionCurrencyCash(last.cash, liveOptions, reserves);
+  const unresolved = reserves.filter(row => row.issue !== null).length;
+  if (unresolved) result.cash.issue = unresolved + ' 个合约待核对，暂不计算剩余现金';
+  else result.cash.putReserve = reserves.reduce((sum, row) => sum.plus(row.usdAmount!), zero()).toFixed();
   try {
+    if (!last.cash) throw Error('缺少已结算现金明细');
     let settled = zero(), pendingDebits = zero();
     for (const row of last.cash) settled = settled.plus(number(row.settled, '已结算现金').times(rate(last, row.currency)));
     const trades = new Map([...snapshot.trades, ...pendingFxTrades].map(t => [t.tradeID, t]));
@@ -102,35 +165,9 @@ export function summarizeOptions(snapshot: OptionsLedger, cashEquivalentSymbols:
       }
       return {symbol, amount: value.toFixed()};
     });
-    let putReserve = zero();
-    for (const p of liveOptions) {
-      const q = number(p.quantity, '期权数量');
-      if (q.gte(0) || p.putCall === 'C') continue;
-      const multiplier = number(p.multiplier, '合约乘数'), strike = number(p.strike, '行权价');
-      // Selling a cash-secured put does not require a prior stock holding.
-      // Verify its underlying and physical settlement from SecuritiesInfo.
-      const instruments = optionInstruments.filter(row => row.conid === p.conid);
-      if (!instruments.length) throw Error('缺少 Put 合约交割资料，暂不计算剩余现金');
-      for (const row of instruments) {
-        if (row.underlyingCategory !== 'STK' || row.settlementPolicyMethod !== 'Delivery'
-          || !p.underlyingConid || !p.underlyingSymbol
-          || ['assetCategory', 'symbol', 'currency', 'underlyingConid', 'underlyingSymbol', 'expiry', 'putCall'].some(field => row[field] !== p[field])
-          || !number(row.multiplier, '合约资料乘数').eq(multiplier) || !number(row.strike, '合约资料行权价').eq(strike)
-          || (row.subCategory && row.subCategory !== 'P') || /adjust|non.?standard/i.test(row.description || '')) {
-          throw Error('Put 合约交割资料不支持或与持仓不一致，暂不计算剩余现金');
-        }
-      }
-      if (p.putCall !== 'P' || !['USD', 'HKD'].includes(p.currency)
-        || !q.isInteger() || !multiplier.isInteger() || multiplier.lte(0) || strike.lte(0)
-        || (p.subCategory && p.subCategory !== 'P') || /adjust|non.?standard/i.test(p.description || '')
-        || (p.currency === 'USD' && !new RegExp('^' + p.underlyingSymbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s+\\d{6}P\\d{8}$').test(p.symbol))) {
-        throw Error('存在尚未核验交割方式的 Put，暂不计算剩余现金');
-      }
-      // No offsets for long puts, no premium added again, no expiry-by-clock release.
-      putReserve = putReserve.plus(q.abs().times(multiplier).times(strike).times(rate(last, p.currency)));
-    }
-    result.cash = {amount: cash.toFixed(), settled: settled.toFixed(), pendingDebits: pendingDebits.toFixed(), accruedDebits: accruedDebits.toFixed(), equivalents,
-      putReserve: putReserve.toFixed(), remaining: equivalents.reduce((sum, p) => sum.plus(p.amount), cash).minus(putReserve).toFixed(), issue: null};
+    result.cash = {...result.cash, amount: cash.toFixed(), settled: settled.toFixed(), pendingDebits: pendingDebits.toFixed(),
+      accruedDebits: accruedDebits.toFixed(), equivalents,
+      remaining: result.cash.putReserve === null ? null : equivalents.reduce((sum, p) => sum.plus(p.amount), cash).minus(result.cash.putReserve).toFixed()};
   } catch (error) {result.cash.issue = issue(error);}
   return result;
 }

@@ -1,9 +1,14 @@
+import {sha256} from './storage/hash';
+export {sha256} from './storage/hash';
 import Decimal from 'decimal.js';
 import {externalNetFlow, FlowError} from './external-flow';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
+import {AccountingError} from './accounting-error';
+import {validateDaily, dailyDate, dailyTwr, executionRealized, effectiveFxDate, overlapNode} from './daily-validation';
+export {AccountingError} from './accounting-error';
 
 Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_EVEN });
-export const VERSION = 'fifo-1.0.2';
+export const VERSION = 'fifo-1.1.0';
 export type Row = Record<string, string>;
 type Node = Record<string, unknown>;
 export type Statement = { date: string; account: string; node: Node; instruments?: Row[] };
@@ -24,9 +29,6 @@ export type Snapshot = {
   accrualItems: Row[]; status: 'passed' | 'quarantined';
 };
 
-export class AccountingError extends Error {
-  constructor(public code: string, message: string) { super(message); }
-}
 function fail(code: string, message: string): never { throw new AccountingError(code, message); }
 function rows(n: Node, section: string, tag: string): Row[] {
   const child = (n[section] as Node)?.[tag];
@@ -47,7 +49,7 @@ function compact(n:Node,date:string):Node {
     ChangeInNAV:pick(attrs(n,'ChangeInNAV'),'startingValue endingValue twr depositsWithdrawals'),
     // IBKR can reorder the same daily FX table between file exports and API reports.
     // Canonicalize this unordered table; all rate values still participate in overlap checks.
-    ConversionRates:{ConversionRate:rows(n,'ConversionRates','ConversionRate').filter(r=>r.toCurrency==='USD').map(r=>pick(r,'fromCurrency toCurrency rate')).sort((a,b)=>a.fromCurrency.localeCompare(b.fromCurrency)||a.toCurrency.localeCompare(b.toCurrency)||a.rate.localeCompare(b.rate))},
+    ConversionRates:{ConversionRate:rows(n,'ConversionRates','ConversionRate').filter(r=>r.toCurrency==='USD').map(r=>pick(r,'reportDate fromCurrency toCurrency rate')).sort((a,b)=>effectiveFxDate(a,date).localeCompare(effectiveFxDate(b,date))||a.fromCurrency.localeCompare(b.fromCurrency)||a.toCurrency.localeCompare(b.toCurrency)||a.rate.localeCompare(b.rate))},
     OptionEAE:{OptionEAE:rows(n,'OptionEAE','OptionEAE').map(r=>pick(r,`${instrument} tradeID date transactionType quantity proceeds`))},
     FIFOPerformanceSummaryInBase:{FIFOPerformanceSummaryUnderlying:rows(n,'FIFOPerformanceSummaryInBase','FIFOPerformanceSummaryUnderlying').filter(r=>r.conid&&['STK','OPT'].includes(r.assetCategory)).map(r=>pick(r,'conid assetCategory totalRealizedPnl'))},
     OpenDividendAccruals:{OpenDividendAccrual:rows(n,'OpenDividendAccruals','OpenDividendAccrual').map(r=>pick(r,'currency symbol reportDate exDate payDate quantity tax fee grossAmount netAmount actionID'))},
@@ -64,11 +66,6 @@ const d = (r: Row | undefined, k: string) => dec(r?.[k] || 0);
 const str = (v: Decimal.Value) => dec(v).toFixed();
 const sum = (vs: Decimal.Value[]) => vs.reduce<Decimal>((s, v) => s.plus(v), dec());
 const zero = () => dec();
-
-export async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-}
 
 export async function parseSource(bytes: Uint8Array, name: string): Promise<Source> {
   if (bytes.byteLength > 20 * 1024 * 1024) fail('FILE_TOO_LARGE', '单份 XML 最大 20 MB');
@@ -89,6 +86,7 @@ export async function parseSource(bytes: Uint8Array, name: string): Promise<Sour
     const n = parser.parse(match[0]).FlexStatement as Node;
     const a = n as Row;
     required(a, ['accountId','fromDate','toDate'], '日报');
+    dailyDate(a.fromDate); dailyDate(a.toDate);
     if (!/^\d{8}$/.test(a.toDate) || a.fromDate !== a.toDate) fail('DAILY_REQUIRED', '请导出按日拆分的 Flex 报表');
     for (const section of ['AccountInformation','CashReport','OpenPositions','Trades','CashTransactions','EquitySummaryInBase','ChangeInNAV','ConversionRates','OptionEAE','Transfers','CorporateActions','FIFOPerformanceSummaryInBase']) {
       if (!(section in n)) fail('MISSING_SECTION', `${a.toDate} 缺少区段 ${section}`);
@@ -112,6 +110,7 @@ export async function parseSource(bytes: Uint8Array, name: string): Promise<Sour
       required(p,['conid','currency','position','markPrice','multiplier','costBasisMoney','positionValue','fifoPnlUnrealized','fxRateToBase'], '持仓');
       if (!['STK','OPT'].includes(p.assetCategory)) fail('UNSUPPORTED_ASSET', '持仓包含尚未支持的资产');
     }
+    validateDaily(n,a.toDate);
     statements.push({date:a.toDate, account:a.accountId, node:compact(n,a.toDate), instruments:rows(n,'SecuritiesInfo','SecurityInfo').filter(r=>r.assetCategory==='OPT')});
     if (statements.length > 3000) fail('TOO_MANY_DAYS','单个导入最多 3,000 个日报');
   }
@@ -126,9 +125,10 @@ export function replayStatements(statements: Statement[], sourceMetadata: Snapsh
   const ordered = new Map<string, Statement>();
   const accounts = new Set<string>();
   for (const s of statements) {
+    validateDaily(s.node,s.date);
     accounts.add(s.account);
     const existing = ordered.get(s.date);
-    if (existing && JSON.stringify(existing.node) !== JSON.stringify(s.node)) fail('OVERLAP_CONFLICT', `${s.date} 存在不同版本报表，需人工复核，当前快照保留`);
+    if (existing && JSON.stringify(overlapNode(existing.node,s.date)) !== JSON.stringify(overlapNode(s.node,s.date))) fail('OVERLAP_CONFLICT', `${s.date} 存在不同版本报表，需人工复核，当前快照保留`);
     ordered.set(s.date,s);
   }
   if (accounts.size !== 1) fail('ACCOUNT_MISMATCH','每个看板仅支持同一个账户');
@@ -245,11 +245,12 @@ export function replayStatements(statements: Statement[], sourceMetadata: Snapsh
       if(t.assetCategory==='CASH') continue;
       meta[t.conid]=t;
       const adjustment=premiumByStock[t.tradeID]||zero(), isAssign=assignmentIds.has(t.tradeID);
+      const brokerRealized=executionRealized(t);
       const {realized,credit}=consume(t,adjustment,isAssign);
       if(isAssign) {premiumByStock[links[t.tradeID]]=credit;assignments.push({date,option:t.symbol,conid:t.conid,currency:t.currency,optionTradeId:t.tradeID,stockTradeId:links[t.tradeID],premium:str(credit)});}
-      check('realized_per_execution',date,t.tradeID,realized,d(t,'fifoPnlRealized'));
+      check('realized_per_execution',date,t.tradeID,realized,brokerRealized);
       add(realizedDay,t.conid,realized);
-      tradeRows.push({...t,calculatedRealized:str(realized),brokerRealized:str(d(t,'fifoPnlRealized')),assignmentPremiumAdjustment:str(adjustment),transferredPremium:str(credit)});
+      tradeRows.push({...t,calculatedRealized:str(realized),brokerRealized:str(brokerRealized),assignmentPremiumAdjustment:str(adjustment),transferredPremium:str(credit)});
       if(t.assetCategory==='OPT') {
         const o=options[t.conid] ||= {};
         for(const [key,v] of Object.entries({netPremiumCash:d(t,'netCash'),realized,transferredToStock:credit,receivedGross:Decimal.max(d(t,'proceeds'),0),paidGross:Decimal.min(d(t,'proceeds'),0),commissions:d(t,'ibCommission'),taxes:d(t,'taxes')})) add(o,key,v);
@@ -269,7 +270,7 @@ export function replayStatements(statements: Statement[], sourceMetadata: Snapsh
       }
     }
     const rates:Row={USD:'1'};
-    for(const e of rows(n,'ConversionRates','ConversionRate')) if(e.toCurrency==='USD') rates[e.fromCurrency]=e.rate;
+    for(const e of rows(n,'ConversionRates','ConversionRate')) if(e.toCurrency==='USD'&&effectiveFxDate(e,date)===date) rates[e.fromCurrency]=e.rate;
     const rate=(c:string) => {if(!rates[c]) fail('MISSING_FX',`${date} 缺少 ${c}/USD 汇率`); return dec(rates[c]);};
     const fifo=Object.fromEntries(rows(n,'FIFOPerformanceSummaryInBase','FIFOPerformanceSummaryUnderlying').filter(e=>e.conid&&['STK','OPT'].includes(e.assetCategory)).map(e=>[e.conid,e]));
     for(const cid of new Set([...Object.keys(realizedDay),...Object.keys(fifo)])) {
@@ -292,7 +293,7 @@ export function replayStatements(statements: Statement[], sourceMetadata: Snapsh
     const prev=days.at(-1);if(prev) check('nav_continuity',date,'USD',d(change,'startingValue'),dec(prev.brokerNav));
     try {check('external_net_flow',date,'USD',externalNetFlow(date,'USD',rows(n,'CashTransactions','CashTransaction')),dec(change.depositsWithdrawals));}
     catch(error) {if(error instanceof FlowError) fail(error.code,error.message); throw error;}
-    cumulative=cumulative.times(d(change,'twr').div(100).plus(1));
+    cumulative=cumulative.times(dailyTwr(change.twr).div(100).plus(1));
     days.push({date,nav:str(nav),brokerNav:eq.total,cashBase:str(cashBase),positionsBase:str(positionsBase),stockBase:str(stockBase),optionsBase:str(optionsBase),accrual:str(accrual),dividendAccrual:eq.dividendAccruals,interestAccrual:eq.interestAccruals,netFlow:change.depositsWithdrawals,cumulativeTwr:str(cumulative.minus(1).times(100)),dailyTwr:change.twr,rates,positions,cash:dailyCash});
   }
   const last=days.at(-1)!;

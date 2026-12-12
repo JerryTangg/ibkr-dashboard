@@ -7,6 +7,14 @@ export const reportStatement = (date: string, start = '100', end = '102', flow =
 export const reportXml = (...statements: string[]) => `<FlexQueryResponse><FlexStatements>${statements.join('')}</FlexStatements></FlexQueryResponse>`;
 const trade = '<Trade tradeID="test-1" reportDate="20261102" tradeDate="20261102" symbol="AAA" currency="USD" buySell="BUY" quantity="10" tradePrice="12" proceeds="-120" ibCommission="-1" ibCommissionCurrency="USD" netCash="-121"/>';
 
+test('transaction tax date-time retains its lawful source grain and rejects impossible calendar days or clock values',async()=>{
+  const xml=(date:string)=>reportXml(reportStatement('20261102').replace('</FlexStatement>',`<TransactionTaxes><TransactionTax date="${date}" type="Synthetic tax" currency="USD"/></TransactionTaxes></FlexStatement>`));
+  const report=await readReportXml(xml('20261102;093000'),{from:'20261102',to:'20261102'});
+  assert.equal(report.rows.find(row=>row.sourceSection==='TransactionTaxes')!.fields.date,'20261102;093000');
+  assert.equal(report.overview.issue,null);
+  for(const date of ['20260230;093000','20261102;250000','20261102;096000','20261102garbage'])await assert.rejects(()=>readReportXml(xml(date),{from:'20261102',to:'20261102'}),{code:'REPORT_DATE'});
+});
+
 test('report dates reject invalid/future/overlong ranges and presets use the server cutoff', () => {
   assert.deepEqual(validateReportRange({from:'20261101',to:'20261130'},'20261204'),{from:'20261101',to:'20261130'});
   for (const r of [{from:'20260230',to:'20260301'},{from:'20261205',to:'20261204'},{from:'20250101',to:'20261201'},{from:'20261207',to:'20261207'}]) assert.throws(()=>validateReportRange(r,'20261204'));
@@ -59,6 +67,22 @@ test('commission totals use the actual commission currency and never apply the o
   const t=trade.replace('ibCommissionCurrency="USD"','ibCommissionCurrency="HKD"').replace('quantity="10"','quantity="-2" multiplier="200"');
   const xml=reportXml(reportStatement('20261102','100','102','0','2',t).replace('<ConversionRates/>','<ConversionRates><ConversionRate fromCurrency="HKD" toCurrency="USD" rate="0.125"/></ConversionRates>'));
   const r=await readReportXml(xml,{from:'20261102',to:'20261102'});assert.equal(r.overview.income.find(i=>i.key==='fee')!.amount,'-0.125');
+});
+
+test('commission FX uses only the effective date of the report row in either source order', async () => {
+  const execution=trade.replace('ibCommission="-1" ibCommissionCurrency="USD"','ibCommission="-100" ibCommissionCurrency="HKD"');
+  const rate=(day:string, value:string)=>`<ConversionRate fromCurrency="HKD" toCurrency="USD" rate="${value}" ${day ? 'reportDate="'+day+'"' : ''}/>`;
+  const old=rate('20261030','0.1'), current=rate('20261102','0.125'), implicit=rate('','0.125');
+  for (const rows of [old+current,current+old,old+implicit,implicit+old,old]) {
+    const xml=reportXml(reportStatement('20261102','100','102','0','2',execution)
+      .replace('<ConversionRates/>','<ConversionRates>'+rows+'</ConversionRates>'));
+    const report=await readReportXml(xml,{from:'20261102',to:'20261102'});
+    const fee=report.overview.income.find(i=>i.key==='fee')!;
+    assert.equal(fee.amount,rows===old?null:'-12.5');
+    assert.equal(Boolean(fee.issue),rows===old);
+    assert.equal(report.overview.issue,null);
+    assert.equal(report.overview.income.find(i=>i.key==='dividend')!.amount,'0');
+  }
 });
 
 test('a cash transaction without currency stays readable and only its income category is unavailable', async () => {

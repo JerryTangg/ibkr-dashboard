@@ -1,6 +1,6 @@
 import {parseSource, type Row, type Snapshot} from './accounting';
 import {summarizePerformance, type PerformanceSummary} from './performance';
-import {bindings} from './store';
+import {bindings} from './storage/bindings';
 
 let cached: {id: string; result: PerformanceSummary} | undefined;
 let cachedOpening: {id: string; value: string} | undefined;

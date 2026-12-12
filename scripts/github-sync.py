@@ -40,7 +40,7 @@ EXTENSIONS = {'.ts', '.tsx', '.js', '.mjs', '.mts', '.css', '.html', '.py', '.sh
 PRIVATE_DIRS = {'private', '.git', '.wrangler', '.sites-runtime', '.agents', '.codex', '.aws', '.ssh', 'node_modules', 'dist', 'coverage', 'outputs', 'work', 'exports', 'reports', 'screenshots', '__pycache__'}
 PRIVATE_EXTENSIONS = {'.xml', '.csv', '.tsv', '.xls', '.xlsx', '.pdf', '.db', '.sqlite', '.sqlite3', '.pem', '.key', '.p12', '.pfx', '.log', '.zip', '.tar', '.gz', '.pyc', '.tsbuildinfo'}
 PATTERNS = [r'\b[UDF][0-9]{5,12}\b', r'appgprj_[A-Za-z0-9]+', '/' + r'Users/[^\s/]+/', r'-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----']
-CHECK_SCRIPTS = {'typecheck': 'tsc --noEmit', 'test': 'node --import tsx --test tests/*.test.ts', 'build': 'node scripts/build-apps.mjs'}
+CHECK_SCRIPTS = {'typecheck': 'tsc --noEmit', 'test': 'node --import tsx --test --test-concurrency=2 tests/*.test.ts', 'build': 'node scripts/build-apps.mjs'}
 FINANCIAL_CORE = {'backend/src/accounting.ts', 'lib/accounting.ts'}
 JSON_CONFIGS = {'package.json', 'package-lock.json', 'tsconfig.json', 'components.json', '.openai/hosting.example.json'}
 APPROVED_PUBLIC_JSON = {

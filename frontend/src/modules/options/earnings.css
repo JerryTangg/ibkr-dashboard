@@ -1,0 +1,26 @@
+.earnings-marker { display: block; margin-top: 3px; }
+.earnings-trigger { display: inline-flex; align-items: center; min-height: 28px; border: 0; background: transparent; color: #344bd1; padding: 2px 0; font-size: 12px; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.earnings-trigger:hover { color: #2138a8; }
+.earnings-trigger:focus-visible, .contract-earnings button:focus-visible, .earnings-source:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 2px; }
+.earnings-popover { width: 300px; max-width: calc(100vw - 32px); max-height: min(480px, var(--available-height)); overflow-y: auto; background: white; color: var(--ink); padding: 17px 19px; border: 1px solid #dfe4ee; border-radius: 8px; box-shadow: 0 5px 17px #17233c14, 0 1px 3px #17233c08; outline: none; overflow-wrap: anywhere; }
+.earnings-popover h2 { font-size: 16px; line-height: 1.4; margin: 0 0 7px; font-weight: 600; }
+.earnings-release-time { font-size: 13px; color: #52627d; line-height: 1.65; margin: 3px 0; }
+.earnings-zone { color: #65748c; font-size: 11px; line-height: 1.5; margin: 3px 0 10px; }
+.earnings-source { display: inline-flex; align-items: center; gap: 4px; color: #344bd1; font-size: 13px; min-height: 36px; line-height: 1.4; text-decoration: none; }
+.earnings-source:hover { text-decoration: underline; }
+.earnings-popover > .earnings-source { display: flex; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.earnings-reason { color: #65748c; font-size: 12px; line-height: 1.7; margin: 8px 0; }
+.earnings-checked { color: #65748c; font-size: 10px; line-height: 1.6; margin: 8px 0 0; }
+.earnings-last-known { border-left: 2px solid #dfe4ee; padding-left: 10px; margin-top: 10px; }
+.earnings-last-known > p:first-child { font-size: 11px; color: #68758a; }
+.contract-earnings { margin: 22px 28px; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.contract-earnings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.contract-earnings h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.contract-earnings-heading button { border: 0; background: transparent; color: #344bd1; font-size: 12px; padding: 5px 0 5px 8px; min-height: 32px; cursor: pointer; flex-shrink: 0; }
+.contract-earnings-heading button:disabled { color: #65748c; cursor: default; }
+.earnings-company { font-size: 13px; font-weight: 550; margin: 10px 0 5px; }
+.earnings-pending { font-size: 13px; margin: 7px 0; color: #52627d; }
+@media (max-width: 760px) {
+  .earnings-trigger { min-height: 34px; padding: 4px 0; }
+  .contract-earnings { margin-inline: 23px; }
+}

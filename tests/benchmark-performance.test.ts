@@ -26,6 +26,8 @@ test('period TWR rebases by geometric linking, retains first-day gain, and does 
   const source = snapshot(), before = JSON.stringify(source);
   const all = comparePerformance(source, '100', 'all', 'twr', view());
   assert.equal(all.openingDate, '20260101'); assert.equal(all.points[0].kind, 'opening');
+  assert.deepEqual(all.reportRanges.return, {from:'20260102',to:'20260205'});
+  assert.deepEqual(all.reportRanges.nav, {from:'20260102',to:'20260205'});
   near(all.points[1].account, 10); near(all.points.at(-1)!.account, 65);
   const month = comparePerformance(source, '100', '1m', 'twr', view());
   assert.equal(month.openingDate, '20260102'); near(month.points[1].account, 20); near(month.points.at(-1)!.account, 50);
@@ -36,6 +38,7 @@ test('Modified Dietz recalculates interval flows with the actual prior valuation
   const s = snapshot(); s.data.days[1].nav = '210'; s.data.days[1].netFlow = '100'; s.data.days[2].nav = '230'; s.data.days[2].date = '20260204';
   const r = comparePerformance(s, '100', '1m', 'mwr', view());
   assert.equal(r.openingDate, '20260102'); // Friday, not the day before Monday.
+  assert.deepEqual(r.reportRanges.return, {from:'20260105',to:'20260204'});
   const weighted = new Decimal(110).plus(new Decimal(100).times(30).div(33));
   near(r.points.at(-1)!.account, new Decimal(20).div(weighted).times(100));
   assert.ok(r.points.every(p => p.SPY === null && p.QQQ === null && p.excessSPY === null));
@@ -47,11 +50,13 @@ test('cash-only funding is not TWR profit; missing opening cannot fabricate MWR'
   const invalid = comparePerformance(s, null, 'all', 'mwr', view());
   assert.ok(invalid.points.every(p => p.account === null));
   assert.ok(invalid.points[1].issue);
+  assert.deepEqual(invalid.reportRanges.return, {from:'20260102',to:'20260205'});
 });
 test('calendar month ends, leap years and short history retain their declared dates', () => {
   assert.equal(monthsAgo('20240331', 1), '20240229'); assert.equal(monthsAgo('20250331', 1), '20250228');
   const r = comparePerformance(snapshot(), '100', '1y', 'twr', view());
   assert.equal(r.start, '20260102'); assert.ok(r.notes.some(n => n.includes('仅有')));
+  assert.equal(r.reportRanges.return?.from, '20260102');
 });
 test('cash dividends reinvest once; a two-for-one split changes units, not wealth', () => {
   const b = batch(); b.calendar = {start: '20260102', end: '20260106', sessions: ['20260102', '20260105', '20260106']};
@@ -77,6 +82,8 @@ test('lagging source uses a common account cutoff; no-data source does not hide 
   assert.equal(r.end, '20260105'); assert.ok(r.notes.some(n => n.includes('对比截至')));
   assert.ok(r.points.at(-1)!.SPY !== null && r.points.at(-1)!.QQQ !== null);
   assert.equal(r.navPoints.at(-1)!.date, '20260205'); // NAV still uses latest account values.
+  assert.deepEqual(r.reportRanges.return, {from:'20260102',to:'20260105'});
+  assert.deepEqual(r.reportRanges.nav, {from:'20260102',to:'20260205'});
   const only = view(); delete only.series.QQQ; only.issues.QQQ = '来源暂不可用';
   const one = comparePerformance(snapshot(), '100', 'all', 'twr', only);
   assert.equal(one.end, '20260205'); assert.equal(one.points.at(-1)!.QQQ, null); assert.equal(one.points.at(-1)!.excessQQQ, null);

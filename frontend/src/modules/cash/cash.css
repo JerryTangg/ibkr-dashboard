@@ -1,4 +1,5 @@
 .cash-ledger-heading { display: flex; align-items: center; gap: 9px; }
+.cash-cell-label { display: none; }
 .cash-result-count { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 5px; background: #f2f4f9; color: #67758e; font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .cash-ledger-toolbar { gap: 20px; flex-wrap: wrap; }
 .cash-filters { display: flex; align-items: center; gap: 8px; }

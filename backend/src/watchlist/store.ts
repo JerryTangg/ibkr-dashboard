@@ -1,8 +1,10 @@
-import {bindings} from '../store';
+import {bindings} from '../storage/bindings';
 import {AccessError} from '../access';
 import {findInstrument} from './catalog';
 import {readQuotes} from './quotes';
 import type {Instrument, WatchList} from './types';
+import {activeQuoteDemands} from '../stock-quote/demands';
+import {cnUsageConfirmed} from './quotes';
 
 type Saved = {revision: number; items: (Instrument & {addedAt?:string})[]};
 const keyFor = (owner: string) => 'watchlist:owner:' + owner;
@@ -51,8 +53,12 @@ export async function editStocks(owner: string, body: {revision?: number; ids?: 
   return watchView(owner);
 }
 // The site has one provisioned owner. Machine authorization is checked by routes.ts.
-export async function collectionPlan() {
+export async function collectionPlan():Promise<{revision:number;usageConfirmed:boolean;items:{id:string;venue:string;code:string;currency:string;market:Instrument['market'];demandId?:string;demandExpiresAt?:number}[]}> {
   const config = await bindings().db.prepare('SELECT owner_id FROM access_config WHERE id=1').first<{owner_id:string}>();
   const list = config ? await savedList(config.owner_id) : {items:[], revision:0};
-  return {revision:list.revision, items:list.items.map(({id,venue,code,currency,market}) => ({id,venue,code,currency,market}))};
+  const demands=await activeQuoteDemands(),byId=new Map<string,Instrument & {demandId?:string;demandExpiresAt?:number}>(demands.map(d=>[d.id,d]));
+  for(const item of list.items)if(!byId.has(item.id))byId.set(item.id,{...item,demandId:undefined,demandExpiresAt:undefined});
+  const quotes=await readQuotes([...byId.values()]);
+  const items=[...byId.values()].filter(i=>{const retry=quotes.get(i.id)?.latestAttempt?.retryAfter;return !retry||Date.parse(retry)<=Date.now();});
+  return {revision:list.revision,usageConfirmed:cnUsageConfirmed(),items:items.map(({id,venue,code,currency,market,demandId,demandExpiresAt})=>({id,venue,code,currency,market,demandId,demandExpiresAt}))};
 }

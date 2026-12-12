@@ -8,11 +8,12 @@ import {type Tab, dec, money, signed, color, company} from '../shared/ui';
 import {AssetChart} from './asset-chart';
 import {HoldingsAllocation} from './holdings-allocation';
 import './overview.css';
+import {parseChartEntry} from '../reports/chart-entry';
 
-export function Overview({data, latest, onTab, onDetail}: {
-  data: OverviewData; latest: Day; onTab: (tab: Tab) => void; onDetail: (row: Row) => void;
+export function Overview({data, latest, onTab, onDetail, search = ''}: {
+  data: OverviewData; latest: Day; onTab: (tab: Tab) => void; onDetail: (row: Row) => void; search?: string;
 }) {
-  const [returnMethod, setReturnMethod] = useState<ReturnMethod>('twr');
+  const [returnMethod, setReturnMethod] = useState<ReturnMethod>(() => parseChartEntry(search)?.method || 'twr');
   const returnValue = returnMethod === 'twr' ? latest.cumulativeTwr
     : data.performance?.points.find(point => point.date === latest.date)?.mwr ?? null;
   const profit = data.performance?.periodProfit ?? null;
@@ -37,7 +38,7 @@ export function Overview({data, latest, onTab, onDetail}: {
       </div>
     </section>
 
-    <AssetChart data={data} returnMethod={returnMethod} onReturnMethodChange={setReturnMethod}/>
+    <AssetChart data={data} returnMethod={returnMethod} onReturnMethodChange={setReturnMethod} search={search}/>
 
     <HoldingsAllocation allocation={data.allocation}/>
 

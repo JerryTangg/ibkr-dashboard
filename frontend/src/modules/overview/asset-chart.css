@@ -1,6 +1,11 @@
 /* Account history: direct metric tabs, a compact range toolbar, and one shared plot. */
 .account-history { margin-bottom: 14px; }
 .asset-chart-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 20px; border-bottom: 1px solid #e6eaf2; }
+.asset-chart-ranges {margin-left:auto;}
+.asset-period-report {display:inline-flex; align-items:center; justify-content:flex-end; gap:7px; flex-shrink:0; padding:3px 0 3px 15px; border-left:1px solid #e6eaf2; color:#4054b5; font-size:12px; font-weight:600; text-decoration:none; min-height:28px;}
+.asset-period-report:hover {color:#273da0;}
+.asset-period-report:focus-visible {outline:2px solid var(--blue); outline-offset:4px; border-radius:3px;}
+.asset-period-report[aria-disabled="true"] {color:#939bad; font-weight:400;}
 .asset-chart-tabs { display: flex; align-items: stretch; gap: 24px; flex-shrink: 0; }
 .asset-chart-tab { position: relative; display: inline-flex; align-items: center; min-height: 42px; padding: 8px 0 11px; border: 0; background: transparent; color: #7a879d; font-size: 14px; font-weight: 500; line-height: 20px; cursor: pointer; }
 .asset-chart-tab:hover { color: #344bbd; }
@@ -40,14 +45,15 @@
 }
 @media (max-width: 950px) and (min-width: 761px) {
   .asset-chart-toolbar { flex-wrap: wrap; gap: 0; }
-  .asset-chart-ranges { width: 100%; padding: 7px 0 8px; }
+  .asset-chart-ranges { order:3; width: 100%; padding: 7px 0 8px; }
 }
 @media (max-width: 760px) {
   .account-history { margin-bottom: 26px; }
   .asset-chart-toolbar { flex-wrap: wrap; gap: 0; }
-  .asset-chart-tabs { gap: 28px; width: 100%; }
+  .asset-chart-tabs { gap: 22px; }
   .asset-chart-tab { font-size: 15px; min-height: 44px; padding-bottom: 12px; }
-  .asset-chart-ranges { width: 100%; padding: 10px 0; }
+  .asset-chart-ranges { order:3; width: 100%; padding: 10px 0; }
+  .asset-period-report {margin-left:auto; border-left:0; padding-left:5px; min-height:44px; font-size:12px;}
   .asset-chart-ranges .ui-segmented { width: 100%; justify-content: space-between; }
   .asset-chart-ranges .ui-segment { min-height: 36px; padding: 6px 9px; font-size: 12px; }
   .asset-chart-readout { padding-top: 15px; padding-bottom: 7px; }

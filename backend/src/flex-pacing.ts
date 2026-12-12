@@ -1,4 +1,4 @@
-import {bindings} from './store';
+import {bindings} from './storage/bindings';
 import {FlexError} from './flex-client';
 // One shared, atomic spacing gate for manual reports and account updates.
 // Seven seconds between upstream calls also keeps requests below 10/minute.
